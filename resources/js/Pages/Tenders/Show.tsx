@@ -4,9 +4,10 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { DataTable, Column } from "@/components/ui/DataTable";
 import { PageSharedProps } from "@/lib/types";
+import { currencySymbol } from "@/lib/utils";
 import { usePermissions } from "@/lib/permissions";
 import { Head, Link, router, usePage } from "@inertiajs/react";
-import { ArrowLeft, ExternalLink, Lock, Scale, Gavel, Users, FileText, UserPlus, X, Edit3, Check, Handshake, MessageSquare, Calendar, Layers, ShieldCheck, Mail, DollarSign } from "lucide-react";
+import { ArrowLeft, ExternalLink, Lock, Scale, Gavel, Users, FileText, UserPlus, X, Edit3, Check, Handshake, MessageSquare, Calendar, Layers, ShieldCheck, Mail, DollarSign, Monitor } from "lucide-react";
 import { useSweetAlert } from "@/components/ui/extended/SweetAlert";
 import { useMemo, useState } from "react";
 
@@ -27,13 +28,19 @@ export default function TenderShow({ tender, vendors, bids, cs, categories }: an
   const [sendingOffers, setSendingOffers] = useState(false);
   const [generatingCs, setGeneratingCs] = useState(false);
 
+  // Stable identity for a bid line item: prefer the stored PR item index,
+  // fall back to the row position for legacy bids (duplicate names otherwise collide).
+  const rowKey = (it: any, i: number) => String(it.item_index ?? i);
+
   const openSettle = (bid: any) => {
     setSettleBid(bid);
     const prefill: Record<string, string> = {};
-    (bid.item_prices ?? []).forEach((it: any) => {
-      const neg = (bid.negotiations ?? []).filter((n: any) => n.item_name === it.name);
+    (bid.item_prices ?? []).forEach((it: any, i: number) => {
+      const neg = (bid.negotiations ?? []).filter((n: any) =>
+        it.item_index != null ? n.item_index === it.item_index : n.item_name === it.name
+      );
       const last = neg[neg.length - 1];
-      if (last && last.status === "pending") prefill[it.name] = String(last.offered_price);
+      if (last && last.status === "pending") prefill[rowKey(it, i)] = String(last.offered_price);
     });
     setOfferInputs(prefill);
   };
@@ -42,7 +49,10 @@ export default function TenderShow({ tender, vendors, bids, cs, categories }: an
     if (!settleBid) return;
     const offers = Object.entries(offerInputs)
       .filter(([, v]) => Number(v) > 0)
-      .map(([item_name, offered_price]) => ({ item_name, offered_price: Number(offered_price) }));
+      .map(([key, offered_price]) => {
+        const it = (settleBid.item_prices ?? []).find((x: any, i: number) => rowKey(x, i) === key);
+        return { item_index: it?.item_index ?? null, item_name: it?.name ?? key, offered_price: Number(offered_price) };
+      });
     if (offers.length === 0) { sa.alert("No offers", "Enter a settled price for at least one item.", "warning"); return; }
     sa.confirmAction("Send settled prices?", "The vendor will be notified and can accept, deny, or counter each price.", "Send offers").then((ok) => {
       if (!ok) return;
@@ -146,6 +156,15 @@ export default function TenderShow({ tender, vendors, bids, cs, categories }: an
     }
   };
 
+  const bidBase = (bid: any) => (bid.item_prices ?? []).reduce((s: number, it: any) => s + Number(it.unit_price) * Number(it.qty), 0);
+  const bidBreakdown = (bid: any) => {
+    const base = bidBase(bid);
+    const vat = base * Number(tender.vat_percent ?? 0) / 100;
+    const tax = base * Number(tender.tax_percent ?? 0) / 100;
+    return { base, vat, tax, grand: Number(bid.total_price ?? (bid.price_includes_tax ? base : base + vat + tax)) };
+  };
+  const bidSym = (bid: any) => currencySymbol(bid.currency);
+
   const bidColumns: Column[] = [
     {
       key: "vendor",
@@ -165,7 +184,18 @@ export default function TenderShow({ tender, vendors, bids, cs, categories }: an
     },
     { key: "erp_code", label: "ERP Code", sortable: false, render: (r: any) => <span className="font-mono text-xs whitespace-nowrap bg-muted/60 px-2 py-0.5 rounded-md">{r.vendor?.erp_code ?? <span className="text-warning font-semibold">Not mapped</span>}</span> },
     ...(!isSealed ? [
-      { key: "total_price", label: "Total Bid Value", sortable: true, className: "text-right", render: (r: any) => <span className="font-mono text-xs whitespace-nowrap font-bold text-foreground">৳ {Number(r.total_price).toLocaleString()}</span> },
+      { key: "total_price", label: "Total Bid Value", sortable: true, className: "text-right", render: (r: any) => {
+        const b = bidBreakdown(r);
+        return (
+          <span>
+            <span className="font-mono text-xs whitespace-nowrap font-bold text-foreground">{bidSym(r)}{Number(r.total_price).toLocaleString()}</span>
+            <span className="ml-1.5 text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-muted/60 text-foreground">{r.price_includes_tax ? "incl" : "excl"}</span>
+            {(Number(tender.vat_percent ?? 0) > 0 || Number(tender.tax_percent ?? 0) > 0) && (
+              <span className="block font-mono text-[10px] text-foreground/70 font-medium">base {bidSym(r)}{b.base.toLocaleString()}</span>
+            )}
+          </span>
+        );
+      } },
       { key: "negotiations", label: "Negotiation Status", sortable: false, render: (r: any) => negotiationBadge(r) },
     ] : []),
     { key: "submitted_at", label: "Submitted Date", sortable: true, render: (r) => <span className="text-xs text-foreground whitespace-nowrap">{new Date(r.submitted_at).toLocaleString()}</span> },
@@ -236,6 +266,11 @@ export default function TenderShow({ tender, vendors, bids, cs, categories }: an
             ) : (
               <span className="flex items-center gap-1 font-medium text-foreground/70">
                 Deadline: {new Date(tender.deadline).toLocaleString()}
+                {(Number(tender.vat_percent ?? 0) > 0 || Number(tender.tax_percent ?? 0) > 0 || tender.vat_inclusive) && (
+                  <span className="font-mono bg-muted/60 px-2 py-0.5 rounded-md text-foreground font-semibold">
+                    {tender.vat_inclusive ? "VAT Inclusive" : "VAT Exclusive"} · VAT {Number(tender.vat_percent ?? 0)}% · TAX {Number(tender.tax_percent ?? 0)}%
+                  </span>
+                )}
                 {tender.status === "open" && canManage && <button onClick={startEditDeadline} className="text-foreground hover:text-accent ml-1 p-0.5 hover:bg-muted rounded transition-colors"><Edit3 className="h-3 w-3" /></button>}
               </span>
             )}
@@ -409,20 +444,69 @@ export default function TenderShow({ tender, vendors, bids, cs, categories }: an
                           {it.qty} {it.unit}
                         </span>
                       </td>
-                      <td className="px-5 py-4 text-right font-mono text-xs font-bold text-foreground">৳ {Number(it.unit_price).toLocaleString()}</td>
-                      <td className="px-5 py-4 text-right font-mono text-xs font-bold text-foreground">৳ {(Number(it.unit_price) * Number(it.qty)).toLocaleString()}</td>
+                      <td className="px-5 py-4 text-right font-mono text-xs font-bold text-foreground">{bidSym(viewBidItems)}{Number(it.unit_price).toLocaleString()}</td>
+                      <td className="px-5 py-4 text-right font-mono text-xs font-bold text-foreground">{bidSym(viewBidItems)}{(Number(it.unit_price) * Number(it.qty)).toLocaleString()}</td>
                       <td className="px-5 py-4 text-xs text-foreground italic max-w-[200px] truncate" title={it.remarks}>{it.remarks || "—"}</td>
                     </tr>
                   ))}
                 </tbody>
                 <tfoot>
-                  <tr className="font-bold bg-gradient-to-r from-muted/30 to-muted/10">
-                    <td colSpan={3} className="text-right px-5 py-4 text-xs uppercase text-foreground">Grand Total Bid Value</td>
-                    <td className="text-right font-mono text-sm px-5 py-4 text-foreground font-black">৳ {Number(viewBidItems.total_price).toLocaleString()}</td>
-                    <td></td>
-                  </tr>
+                  {(() => { const b = bidBreakdown(viewBidItems); const sym = bidSym(viewBidItems); const incl = !!viewBidItems.price_includes_tax; return (<>
+                    <tr className="bg-gradient-to-r from-muted/30 to-muted/10">
+                      <td colSpan={3} className="text-right px-5 py-2.5 text-xs text-foreground">Base total</td>
+                      <td className="text-right font-mono text-xs px-5 py-2.5 text-foreground font-bold">{sym}{b.base.toLocaleString()}</td>
+                      <td></td>
+                    </tr>
+                    <tr className="bg-gradient-to-r from-muted/30 to-muted/10">
+                      <td colSpan={3} className="text-right px-5 py-2.5 text-xs text-foreground">VAT ({Number(tender.vat_percent ?? 0)}%){incl ? " incl." : ""}</td>
+                      <td className="text-right font-mono text-xs px-5 py-2.5 text-foreground font-bold">{sym}{b.vat.toLocaleString()}</td>
+                      <td></td>
+                    </tr>
+                    <tr className="bg-gradient-to-r from-muted/30 to-muted/10">
+                      <td colSpan={3} className="text-right px-5 py-2.5 text-xs text-foreground">TAX ({Number(tender.tax_percent ?? 0)}%){incl ? " incl." : ""}</td>
+                      <td className="text-right font-mono text-xs px-5 py-2.5 text-foreground font-bold">{sym}{b.tax.toLocaleString()}</td>
+                      <td></td>
+                    </tr>
+                    <tr className="font-bold bg-gradient-to-r from-muted/30 to-muted/10">
+                      <td colSpan={3} className="text-right px-5 py-4 text-xs uppercase text-foreground">Grand Total Bid Value</td>
+                      <td className="text-right font-mono text-sm px-5 py-4 text-foreground font-black">{sym}{Number(viewBidItems.total_price).toLocaleString()}</td>
+                      <td></td>
+                    </tr>
+                  </>); })()}
                 </tfoot>
               </table>
+            </div>
+            {/* Submission Audit */}
+            <div className="px-6 py-4 border-t border-border/40 bg-gradient-to-r from-card to-muted/10">
+              <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-foreground/70 mb-2.5">
+                <ShieldCheck className="h-3.5 w-3.5 text-accent" /> Submission Audit
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div>
+                  <div className="text-[10px] text-foreground/60 font-semibold uppercase tracking-wide">Submitted By</div>
+                  <div className="text-xs font-semibold text-foreground mt-0.5">{viewBidItems.submitted_by?.full_name ?? viewBidItems.vendor?.name ?? "—"}</div>
+                  <div className="text-[10px] text-foreground/70">{viewBidItems.vendor?.name}</div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-foreground/60 font-semibold uppercase tracking-wide">Date &amp; Time</div>
+                  <div className="text-xs font-semibold text-foreground mt-0.5">{viewBidItems.submitted_at ? new Date(viewBidItems.submitted_at).toLocaleString() : "—"}</div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-foreground/60 font-semibold uppercase tracking-wide">Client Identity</div>
+                  <div className="text-xs font-mono text-foreground mt-0.5 flex items-center gap-1.5">
+                    <Monitor className="h-3.5 w-3.5 text-foreground/70 shrink-0" />
+                    <span className="truncate">
+                      {viewBidItems.device_name ?? "Unknown device"}
+                      {viewBidItems.device_ip && <span className="text-foreground/70"> · {viewBidItems.device_ip}</span>}
+                    </span>
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-foreground/60 font-semibold uppercase tracking-wide">Bid Value</div>
+                  <div className="text-xs font-semibold text-foreground mt-0.5 font-mono">{bidSym(viewBidItems)}{Number(viewBidItems.total_price).toLocaleString()}</div>
+                  {viewBidItems.document_path && <div className="text-[10px] text-accent font-semibold mt-0.5">Document attached</div>}
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -499,28 +583,30 @@ export default function TenderShow({ tender, vendors, bids, cs, categories }: an
                 </thead>
                 <tbody className="divide-y divide-border/30">
                   {(settleBid.item_prices ?? []).map((it: any, i: number) => {
-                    const negs = (settleBid.negotiations ?? []).filter((n: any) => n.item_name === it.name);
+                    const negs = (settleBid.negotiations ?? []).filter((n: any) =>
+                      it.item_index != null ? n.item_index === it.item_index : n.item_name === it.name
+                    );
                     const last = negs[negs.length - 1];
                     const status = last?.status;
                     return (
-                      <tr key={i} className="hover:bg-muted/10 transition-colors">
+                      <tr key={rowKey(it, i)} className="hover:bg-muted/10 transition-colors">
                         <td className="px-5 py-4">
-                          <div className="font-bold text-foreground text-sm">{it.name}</div>
+                          <div className="font-bold text-foreground text-sm">{it.name}{it.item_index != null && <span className="ml-1.5 text-[10px] font-mono text-foreground/50 align-middle">#{it.item_index + 1}</span>}</div>
                           <div className="text-[11px] text-foreground mt-0.5">{it.qty} {it.unit}</div>
                         </td>
-                        <td className="px-5 py-4 text-right font-mono text-xs font-bold text-foreground">৳ {Number(it.unit_price).toLocaleString()}</td>
+                        <td className="px-5 py-4 text-right font-mono text-xs font-bold text-foreground">{bidSym(settleBid)}{Number(it.unit_price).toLocaleString()}</td>
                         <td className="px-5 py-4 text-xs font-medium">
                           {!last ? (
                             <span className="text-foreground/70">No negotiation history</span>
                           ) : status === "pending" ? (
                             <span className="inline-flex items-center gap-1 text-warning bg-warning/10 px-2 py-0.5 rounded-md font-semibold">
-                              <span className="h-1.5 w-1.5 rounded-full bg-warning animate-pulse-soft" /> Offered ৳ {Number(last.offered_price).toLocaleString()}
+                              <span className="h-1.5 w-1.5 rounded-full bg-warning animate-pulse-soft" /> Offered {bidSym(settleBid)}{Number(last.offered_price).toLocaleString()}
                             </span>
                           ) : status === "accepted" ? (
-                            <span className="text-success bg-success/10 px-2 py-0.5 rounded-md font-bold">Accepted ৳ {Number(last.offered_price).toLocaleString()}</span>
+                            <span className="text-success bg-success/10 px-2 py-0.5 rounded-md font-bold">Accepted {bidSym(settleBid)}{Number(last.offered_price).toLocaleString()}</span>
                           ) : status === "counter" ? (
                             <span className="text-info bg-info/10 px-2 py-0.5 rounded-md font-bold block max-w-[200px] truncate" title={last.vendor_comment}>
-                              Counter ৳ {Number(last.counter_price).toLocaleString()}{last.vendor_comment ? ` ("${last.vendor_comment}")` : ""}
+                              Counter {bidSym(settleBid)}{Number(last.counter_price).toLocaleString()}{last.vendor_comment ? ` ("${last.vendor_comment}")` : ""}
                             </span>
                           ) : (
                             <span className="text-destructive bg-destructive/10 px-2 py-0.5 rounded-md font-bold block max-w-[200px] truncate" title={last.vendor_comment}>
@@ -532,8 +618,8 @@ export default function TenderShow({ tender, vendors, bids, cs, categories }: an
                           <div className="relative inline-flex items-center">
                             <span className="absolute left-2.5 text-xs text-foreground/70 font-semibold font-mono">৳</span>
                             <input type="number" min="0" step="0.01" className="h-9 w-32 rounded-lg border border-border/80 bg-background pl-6 pr-2.5 text-xs font-mono text-right focus:outline-none focus:ring-2 focus:ring-accent/20"
-                              value={offerInputs[it.name] ?? ""}
-                              onChange={(e) => setOfferInputs({ ...offerInputs, [it.name]: e.target.value })} placeholder="Target price" />
+                              value={offerInputs[rowKey(it, i)] ?? ""}
+                              onChange={(e) => setOfferInputs({ ...offerInputs, [rowKey(it, i)]: e.target.value })} placeholder="Target price" />
                           </div>
                         </td>
                       </tr>

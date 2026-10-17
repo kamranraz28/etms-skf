@@ -99,7 +99,7 @@ export default function MyBidDetail({ bid }: any) {
       </Button>
       <PageHeader
         title={bid.tender?.title ?? "Bid"}
-        description={`${bid.tender?.tender_number ?? ""} · Total bid ${Number(bidsTotal).toLocaleString()} BDT`}
+        description={`${bid.tender?.tender_number ?? ""} · Total bid ${Number(bidsTotal).toLocaleString()} ${bid.currency ?? "BDT"}${bid.price_includes_tax ? " (incl. VAT/TAX)" : ""}`}
         actions={<StatusBadge status={bid.tender?.status ?? "open"} />}
       />
 
@@ -115,7 +115,7 @@ export default function MyBidDetail({ bid }: any) {
                   <tr className="bg-gradient-to-r from-muted/40 to-muted/20">
                     <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-foreground/80">Item</th>
                     <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-foreground/80">Qty</th>
-                    <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-foreground/80">Unit price (BDT)</th>
+                    <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-foreground/80">Unit price ({bid.currency ?? "BDT"})</th>
                     <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-foreground/80">Line total</th>
                   </tr>
                 </thead>
@@ -132,7 +132,7 @@ export default function MyBidDetail({ bid }: any) {
                 <tfoot>
                   <tr className="font-bold bg-gradient-to-r from-muted/30 to-muted/10">
                     <td colSpan={3} className="text-right px-4 py-3 text-sm text-foreground">Total bid value</td>
-                    <td className="text-right font-mono px-4 py-3">{Number(bidsTotal).toLocaleString()} BDT</td>
+                    <td className="text-right font-mono px-4 py-3">{Number(bidsTotal).toLocaleString()} {bid.currency ?? "BDT"}</td>
                   </tr>
                 </tfoot>
               </table>
@@ -155,7 +155,7 @@ export default function MyBidDetail({ bid }: any) {
                   <div key={n.id} className="px-5 py-4">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <div className="font-medium text-sm">{n.item_name}</div>
+                        <div className="font-medium text-sm">{n.item_name}{n.item_index != null && <span className="ml-1.5 text-[10px] font-mono text-foreground/50 align-middle">#{n.item_index + 1}</span>}</div>
                         <div className="text-xs text-foreground mt-1 space-x-2">
                           <span>Your price: <span className="font-mono">{Number(n.old_price).toLocaleString()}</span></span>
                           <span className="text-foreground/70">→</span>

@@ -22,11 +22,11 @@ export default function Vendors({ vendors, categories }: any) {
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState<any>(null);
-  const [form, setForm] = useState({ name: "", email: "", phone: "", notes: "", status: "pending" as VendorStatus, vendor_category_ids: [] as number[] });
+  const [form, setForm] = useState({ name: "", email: "", phone: "", erp_code: "", notes: "", status: "pending" as VendorStatus, vendor_category_ids: [] as number[] });
   const sa = useSweetAlert();
 
-  const openNew = () => { setEditing(null); setForm({ name:"",email:"",phone:"",notes:"",status:"pending",vendor_category_ids:[] }); setOpen(true); };
-  const openEdit = (v: any) => { setEditing(v); setForm({ name:v.name,email:v.email,phone:v.phone??"",notes:v.notes??"",status:v.status,vendor_category_ids:v.categories?.map((c:any)=>c.id)??[] }); setOpen(true); };
+  const openNew = () => { setEditing(null); setForm({ name:"",email:"",phone:"",erp_code:"",notes:"",status:"pending",vendor_category_ids:[] }); setOpen(true); };
+  const openEdit = (v: any) => { setEditing(v); setForm({ name:v.name,email:v.email,phone:v.phone??"",erp_code:v.erp_code??"",notes:v.notes??"",status:v.status,vendor_category_ids:v.categories?.map((c:any)=>c.id)??[] }); setOpen(true); };
 
   const save = async () => {
     if (saving) return;
@@ -166,6 +166,11 @@ export default function Vendors({ vendors, categories }: any) {
                     <Label className="text-xs font-semibold uppercase tracking-wide text-foreground/70">Phone <span className="text-destructive">*</span></Label>
                     <Input inputMode="tel" className={errors.phone && "border-destructive"} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="+880..." />
                     {errors.phone && <p className="text-xs text-destructive">{errors.phone}</p>}
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-semibold uppercase tracking-wide text-foreground/70">ERP Vendor Code <span className="text-foreground/60 normal-case font-medium">(blank = auto)</span></Label>
+                    <Input className={errors.erp_code && "border-destructive"} value={form.erp_code} onChange={(e) => setForm({ ...form, erp_code: e.target.value })} placeholder="e.g. V100005" />
+                    {errors.erp_code && <p className="text-xs text-destructive">{errors.erp_code}</p>}
                   </div>
                   <div className="space-y-1.5">
                     <Label className="text-xs font-semibold uppercase tracking-wide text-foreground/70">Status <span className="text-destructive">*</span></Label>

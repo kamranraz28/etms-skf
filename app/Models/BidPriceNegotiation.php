@@ -12,12 +12,13 @@ class BidPriceNegotiation extends Model
     protected $table = 'bid_price_negotiations';
 
     protected $fillable = [
-        'bid_id', 'tender_id', 'vendor_id', 'item_name',
+        'bid_id', 'tender_id', 'vendor_id', 'item_name', 'item_index',
         'old_price', 'offered_price', 'status',
         'counter_price', 'vendor_comment', 'offered_by', 'responded_at',
     ];
 
     protected $casts = [
+        'item_index' => 'integer',
         'old_price' => 'decimal:2',
         'offered_price' => 'decimal:2',
         'counter_price' => 'decimal:2',

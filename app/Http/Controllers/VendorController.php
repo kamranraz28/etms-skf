@@ -25,7 +25,7 @@ class VendorController extends Controller
             'name' => 'required|string',
             'email' => 'required|email',
             'phone' => ['required', 'regex:/^\+?[0-9\s\-()]{7,20}$/'],
-            'erp_code' => 'nullable|string',
+            'erp_code' => 'nullable|string|max:50|unique:vendors,erp_code',
             'status' => 'required|in:pending,active,inactive,blacklisted',
             'notes' => 'nullable|string',
             'vendor_category_ids' => 'required|array|min:1',
@@ -49,13 +49,14 @@ class VendorController extends Controller
         }
         //create vendor with data and user_id
 
-        $lastVendor = Vendor::latest('id')->first();
-
-        $nextNumber = $lastVendor
-            ? ((int) str_replace('V', '', $lastVendor->erp_code)) + 1
-            : 100001;
-
-        $erpCode = 'V' . $nextNumber;
+        // Use the manually entered ERP code, or auto-generate the next one
+        $erpCode = $data['erp_code'] ?? null;
+        if (! $erpCode) {
+            $max = Vendor::where('erp_code', 'like', 'V%')->pluck('erp_code')
+                ->map(fn ($c) => (int) preg_replace('/\D/', '', (string) $c))
+                ->max();
+            $erpCode = 'V' . (($max ?: 100000) + 1);
+        }
 
         $vendor = Vendor::create([
             'name' => $data['name'],
@@ -63,7 +64,7 @@ class VendorController extends Controller
             'phone' => $data['phone'],
             'erp_code' => $erpCode,
             'status' => $data['status'],
-            'notes' => $data['notes'],
+            'notes' => $data['notes'] ?? null,
             'user_id' => $user->id,
         ]);
 
@@ -87,7 +88,7 @@ class VendorController extends Controller
             'name' => 'required|string',
             'email' => 'required|email',
             'phone' => ['required', 'regex:/^\+?[0-9\s\-()]{7,20}$/'],
-            'erp_code' => 'nullable|string',
+            'erp_code' => 'nullable|string|max:50|unique:vendors,erp_code,' . $vendor->id,
             'status' => 'required|in:pending,active,inactive,blacklisted',
             'notes' => 'nullable|string',
             'vendor_category_ids' => 'required|array|min:1',

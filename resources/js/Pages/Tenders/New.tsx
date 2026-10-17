@@ -20,9 +20,27 @@ export default function TenderNew({ prs, categories, preselect_pr }: any) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [deadline, setDeadline] = useState(() => { const d = new Date(); d.setDate(d.getDate()+7); return d.toISOString().slice(0,16); });
+  const [vatMode, setVatMode] = useState("exclusive");
+  const [vatPercent, setVatPercent] = useState("");
+  const [taxPercent, setTaxPercent] = useState("");
   const [itemCategoryMap, setItemCategoryMap] = useState<Record<number, Set<string>>>({});
   const [selectedItems, setSelectedItems] = useState<Set<number>>(new Set());
   const [saving, setSaving] = useState(false);
+  const [bulkCats, setBulkCats] = useState<string[]>([]);
+
+  const toggleBulkCat = (catId: string) =>
+    setBulkCats((prev) => prev.includes(catId) ? prev.filter((c) => c !== catId) : [...prev, catId]);
+
+  const applyBulkCats = () => {
+    if (bulkCats.length === 0) { sa.alert("No categories", "Pick at least one category to apply to all items.", "error"); return; }
+    if (selectedItems.size === 0) { sa.alert("No items", "Tick at least one item first, then apply.", "error"); return; }
+    setItemCategoryMap((prev) => {
+      const copy = { ...prev };
+      selectedItems.forEach((idx) => { copy[idx] = new Set(bulkCats); });
+      return copy;
+    });
+    sa.alert("Applied", `Categories applied to ${selectedItems.size} item(s). You can still adjust each item below.`, "success");
+  };
 
   const selectedPr = useMemo(() => prs.find((p: any) => p.id.toString() === prId.toString()), [prId, prs]);
   const items: any[] = selectedPr?.items ?? [];
@@ -81,7 +99,7 @@ export default function TenderNew({ prs, categories, preselect_pr }: any) {
     const itemCategories = Object.entries(itemCategoryMap)
       .filter(([, cats]) => cats.size > 0)
       .map(([idx, cats]) => ({ item_index: Number(idx), category_ids: Array.from(cats).map(Number) }));
-    router.post("/app/tenders", { tender_number: tenderNumber, pr_id: prId, title, description, deadline, item_categories: itemCategories }, {
+    router.post("/app/tenders", { tender_number: tenderNumber, pr_id: prId, title, description, deadline, vat_mode: vatMode, vat_percent: vatMode === "exclusive" && vatPercent !== "" ? Number(vatPercent) : null, tax_percent: taxPercent === "" ? null : Number(taxPercent), item_categories: itemCategories }, {
       onSuccess: () => { sa.alert("Tender created", "Tender has been created successfully.", "success"); setSaving(false); },
       onError: (e) => { setSaving(false); sa.alert("Error", Object.values(e).join(", "), "error"); },
     });
@@ -142,6 +160,29 @@ export default function TenderNew({ prs, categories, preselect_pr }: any) {
               {errors.title && <p className="text-xs text-destructive">{errors.title}</p>}
             </div>
 
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold uppercase tracking-wide text-foreground/70">VAT Mode <span className="text-destructive">*</span></Label>
+                <select value={vatMode} onChange={(e)=>setVatMode(e.target.value)}
+                  className="w-full h-11 rounded-xl border bg-background px-3 text-sm transition-all focus:border-primary/50 focus:ring-2 focus:ring-ring/20">
+                  <option value="exclusive">VAT Exclusive</option>
+                  <option value="inclusive">VAT Inclusive</option>
+                </select>
+              </div>
+              {vatMode === "exclusive" && (
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-semibold uppercase tracking-wide text-foreground/70">VAT % <span className="text-foreground/60 normal-case font-medium">(added on top)</span></Label>
+                  <Input type="number" min="0" max="100" step="0.01" inputMode="decimal" className={cn("h-11", errors.vat_percent && "border-destructive focus-visible:ring-destructive")} value={vatPercent} onChange={(e)=>setVatPercent(e.target.value)} placeholder="e.g. 15" />
+                  {errors.vat_percent && <p className="text-xs text-destructive">{errors.vat_percent}</p>}
+                </div>
+              )}
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold uppercase tracking-wide text-foreground/70">TAX % <span className="text-foreground/60 normal-case font-medium">(applies to all bids)</span></Label>
+                <Input type="number" min="0" max="100" step="0.01" inputMode="decimal" className={cn("h-11", errors.tax_percent && "border-destructive focus-visible:ring-destructive")} value={taxPercent} onChange={(e)=>setTaxPercent(e.target.value)} placeholder="e.g. 5" />
+                {errors.tax_percent && <p className="text-xs text-destructive">{errors.tax_percent}</p>}
+              </div>
+            </div>
+
             <div className="space-y-1.5">
               <Label className="text-xs font-semibold uppercase tracking-wide text-foreground/70">Description / Scope of Work</Label>
               <Textarea rows={4} className={cn(errors.description && "border-destructive focus-visible:ring-destructive")} value={description} onChange={(e)=>setDescription(e.target.value)} placeholder="Specify details, warranty information, delivery parameters..." />
@@ -152,6 +193,27 @@ export default function TenderNew({ prs, categories, preselect_pr }: any) {
               <div className="pt-4 border-t border-border/40 space-y-4">
                 <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
                   <FileText className="h-4.5 w-4.5 text-accent" /> Requisition Items & Vendor Invitation
+                </div>
+                <div className="rounded-xl border border-border/60 bg-muted/20 p-4 space-y-2.5">
+                  <div className="text-[10px] text-foreground uppercase font-bold tracking-wider">Bulk: apply categories to all ticked items</div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {categories.map((cat: any) => {
+                      const on = bulkCats.includes(cat.id.toString());
+                      return (
+                        <button key={cat.id} type="button" onClick={() => toggleBulkCat(cat.id.toString())}
+                          className={cn(
+                            "text-xs px-3.5 py-1.5 rounded-lg border font-medium transition-all duration-150",
+                            on
+                              ? 'bg-foreground text-background border-foreground shadow-sm font-bold'
+                              : 'bg-card border-border/85 hover:bg-muted/40 text-foreground'
+                          )}>
+                          {cat.name}
+                        </button>
+                      );
+                    })}
+                    {categories.length === 0 && <span className="text-xs text-foreground">No categories defined.</span>}
+                    <Button size="sm" onClick={applyBulkCats} className="h-8 text-xs gap-1 ml-1">Apply to all items</Button>
+                  </div>
                 </div>
                 <div className="space-y-3">
                   {items.map((it: any, idx: number) => {

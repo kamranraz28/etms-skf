@@ -27,32 +27,34 @@ class NegotiationController extends Controller
         $data = $r->validate([
             'offers' => 'required|array|min:1',
             'offers.*.item_name' => 'required|string',
+            'offers.*.item_index' => 'nullable|integer|min:0',
             'offers.*.offered_price' => 'required|numeric|min:0.01',
         ]);
 
-        $itemNames = collect($data['offers'])->pluck('item_name')->all();
-        $bidItems = $bid->item_prices ?? [];
-        $validNames = collect($bidItems)->pluck('name')->all();
-        foreach ($itemNames as $name) {
-            if (! in_array($name, $validNames, true)) {
-                return back()->with('error', "Item \"{$name}\" is not part of this bid.");
-            }
-        }
-
         $created = 0;
         foreach ($data['offers'] as $offer) {
-            $row = $bid->priceForItem($offer['item_name']);
+            $row = $bid->priceForItem($offer['item_name'], $offer['item_index'] ?? null);
+            if (! $row) {
+                return back()->with('error', "Item \"{$offer['item_name']}\" is not part of this bid.");
+            }
+            $itemIndex = $row['item_index'] ?? null;
             $old = (float) ($row['unit_price'] ?? 0);
 
-            // Update an existing pending round instead of stacking duplicates
+            // Update an existing pending round instead of stacking duplicates.
+            // Match on the stable item_index; fall back to name for legacy rows.
             $pending = BidPriceNegotiation::where('bid_id', $bid->id)
-                ->where('item_name', $offer['item_name'])
-                ->where('status', 'pending')->first();
+                ->where('status', 'pending')
+                ->when(
+                    $itemIndex !== null,
+                    fn ($q) => $q->where('item_index', $itemIndex),
+                    fn ($q) => $q->where('item_name', $offer['item_name'])
+                )->first();
 
             if ($pending) {
                 $pending->update([
                     'old_price' => $old,
                     'offered_price' => $offer['offered_price'],
+                    'item_index' => $itemIndex,
                     'offered_by' => $r->user()->id,
                 ]);
                 $pending->refresh();
@@ -62,6 +64,7 @@ class NegotiationController extends Controller
                     'tender_id' => $tender->id,
                     'vendor_id' => $bid->vendor_id,
                     'item_name' => $offer['item_name'],
+                    'item_index' => $itemIndex,
                     'old_price' => $old,
                     'offered_price' => $offer['offered_price'],
                     'status' => 'pending',
@@ -84,8 +87,8 @@ class NegotiationController extends Controller
         if ($negotiation->status !== 'pending') return back()->with('error', 'This offer has already been responded to.');
 
         $negotiation->update(['status' => 'accepted', 'responded_at' => now()]);
-        $negotiation->bid->setPriceForItem($negotiation->item_name, (float) $negotiation->offered_price);
-        $this->propagateToCs($negotiation->bid, $negotiation->item_name);
+        $negotiation->bid->setPriceForItem($negotiation->item_name, (float) $negotiation->offered_price, $negotiation->item_index);
+        $this->propagateToCs($negotiation->bid, $negotiation->item_name, $negotiation->item_index);
 
         $this->notifyStaff($negotiation);
         return back()->with('success', 'Offer accepted. Your bid price has been updated.');
@@ -122,8 +125,8 @@ class NegotiationController extends Controller
             'vendor_comment' => $data['vendor_comment'] ?? null,
             'responded_at' => now(),
         ]);
-        $negotiation->bid->setPriceForItem($negotiation->item_name, (float) $data['counter_price']);
-        $this->propagateToCs($negotiation->bid, $negotiation->item_name);
+        $negotiation->bid->setPriceForItem($negotiation->item_name, (float) $data['counter_price'], $negotiation->item_index);
+        $this->propagateToCs($negotiation->bid, $negotiation->item_name, $negotiation->item_index);
 
         $this->notifyStaff($negotiation);
         return back()->with('success', 'Counter offer submitted. Your bid price has been updated.');
@@ -140,24 +143,25 @@ class NegotiationController extends Controller
         }
     }
 
-    protected function propagateToCs(Bid $bid, string $itemName): void
+    protected function propagateToCs(Bid $bid, string $itemName, ?int $itemIndex = null): void
     {
         $tender = $bid->tender;
         if (! $tender) return;
         $cs = $tender->cs;
         if (! $cs) return;
 
-        $prItems = $tender->pr->items ?? [];
-        $itemIndex = null;
-        foreach ($prItems as $idx => $prItem) {
-            if (($prItem['name'] ?? null) === $itemName) { $itemIndex = $idx; break; }
+        // Resolve the PR item position: prefer the stored index, fall back to name
+        if ($itemIndex === null) {
+            foreach ($tender->pr->items ?? [] as $idx => $prItem) {
+                if (($prItem['name'] ?? null) === $itemName) { $itemIndex = $idx; break; }
+            }
         }
 
         if ($itemIndex !== null) {
             CsItemSelection::where('cs_id', $cs->id)
                 ->where('bid_id', $bid->id)
                 ->where('item_index', $itemIndex)
-                ->update(['unit_price' => $bid->priceForItem($itemName)['unit_price'] ?? 0]);
+                ->update(['unit_price' => $bid->priceForItem($itemName, $itemIndex)['unit_price'] ?? 0]);
         }
 
         $csItem = CsItem::where('cs_id', $cs->id)->where('bid_id', $bid->id)->first();

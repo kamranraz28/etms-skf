@@ -10,10 +10,10 @@ use Illuminate\Support\Facades\DB;
 
 class CsGenerator
 {
-    public function generate(Tender $tender): Cs
+    public function generate(Tender $tender, ?int $userId = null): Cs
     {
-        return DB::transaction(function () use ($tender) {
-            $cs = Cs::create(['tender_id' => $tender->id, 'status' => 'draft']);
+        return DB::transaction(function () use ($tender, $userId) {
+            $cs = Cs::create(['tender_id' => $tender->id, 'status' => 'draft', 'created_by' => $userId]);
 
             $bids = Bid::where('tender_id', $tender->id)
                 ->orderBy('total_price')->get();
@@ -29,7 +29,10 @@ class CsGenerator
             $prItems = $tender->pr->items ?? [];
             foreach ($prItems as $idx => $prItem) {
                 foreach ($bids as $bid) {
-                    $row = collect($bid->item_prices ?? [])->firstWhere('name', $prItem['name']);
+                    // Prefer the stable PR item index; fall back to name for legacy bids
+                    $rows = collect($bid->item_prices ?? []);
+                    $row = $rows->firstWhere('item_index', $idx)
+                        ?? $rows->firstWhere('name', $prItem['name']);
                     $unit = $row['unit_price'] ?? null;
                     if ($unit === null) continue;
                     CsItemSelection::create([

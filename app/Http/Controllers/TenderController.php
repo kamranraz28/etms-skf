@@ -11,6 +11,7 @@ use App\Models\Vendor;
 use App\Models\VendorCategory;
 use App\Models\Bid;
 use App\Services\CsGenerator;
+use App\Support\CsAudit;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
@@ -37,6 +38,9 @@ class TenderController extends Controller {
             'title' => 'required|string',
             'description' => 'nullable|string',
             'deadline' => 'required|date',
+            'vat_mode' => 'required|in:inclusive,exclusive',
+            'vat_percent' => 'nullable|numeric|min:0|max:100',
+            'tax_percent' => 'nullable|numeric|min:0|max:100',
             'item_categories' => 'required|array',
             'item_categories.*.item_index' => 'required|integer|min:0',
             'item_categories.*.category_ids' => 'required|array|min:1',
@@ -71,6 +75,9 @@ class TenderController extends Controller {
             'title' => $data['title'],
             'description' => $data['description'] ?? null,
             'deadline' => $data['deadline'],
+            'vat_percent' => ($data['vat_mode'] === 'exclusive') ? ($data['vat_percent'] ?? 0) : 0,
+            'tax_percent' => $data['tax_percent'] ?? 0,
+            'vat_inclusive' => $data['vat_mode'] === 'inclusive',
             'status' => 'open',
             'created_by' => $r->user()->id,
         ]);
@@ -112,7 +119,7 @@ class TenderController extends Controller {
     public function show(Tender $tender) {
         $tender->load('pr', 'itemCategories.vendorCategory');
         $vendors = $tender->vendors()->select(['vendors.id','name','email','erp_code','status'])->with('categories:id,name')->get();
-        $bids = Bid::with('vendor:id,name,erp_code', 'negotiations')
+        $bids = Bid::with('vendor:id,name,erp_code', 'negotiations', 'submittedBy:id,full_name,email')
             ->where('tender_id', $tender->id)
             ->orderBy('total_price')->get();
         if ($tender->status === 'open') {
@@ -188,7 +195,7 @@ class TenderController extends Controller {
         return back()->with('success', 'Tender closed');
     }
 
-    public function generateCs(Tender $tender, CsGenerator $gen) {
+    public function generateCs(Request $r, Tender $tender, CsGenerator $gen) {
         if ($tender->status === 'open') {
             return back()->with('error', 'Close the tender before generating the CS.');
         }
@@ -196,7 +203,8 @@ class TenderController extends Controller {
             return redirect()->route('app.cs.show', $tender->cs)
                 ->with('error', 'A comparative statement already exists for this tender.');
         }
-        $cs = $gen->generate($tender);
+        $cs = $gen->generate($tender, $r->user()->id);
+        CsAudit::log($cs, 'generated', 'Comparative statement generated from tender ' . $tender->tender_number, $r, ['tender_id' => $tender->id]);
         return redirect()->route('app.cs.show', $cs)->with('success', 'CS generated');
     }
 }

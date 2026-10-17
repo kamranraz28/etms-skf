@@ -25,11 +25,13 @@ export default function SubmitBid({ tender, vendor }: any) {
 
   const items = useMemo(() => {
     if (vendorCategoryIds.length === 0) return [];
-    return allItems.filter((_, idx) => {
-      const allowedCats = itemCategoryMap[idx];
-      if (!allowedCats || allowedCats.length === 0) return true;
-      return allowedCats.some((catId) => vendorCategoryIds.includes(catId));
-    });
+    return allItems
+      .map((it, idx) => ({ ...it, item_index: idx }))
+      .filter(({ item_index }) => {
+        const allowedCats = itemCategoryMap[item_index];
+        if (!allowedCats || allowedCats.length === 0) return true;
+        return allowedCats.some((catId) => vendorCategoryIds.includes(catId));
+      });
   }, [allItems, itemCategoryMap, vendorCategoryIds]);
 
   const [prices, setPrices] = useState<Record<string, string>>({});
@@ -39,6 +41,20 @@ export default function SubmitBid({ tender, vendor }: any) {
   const sa = useSweetAlert();
   const [submitting, setSubmitting] = useState(false);
   const total = items.reduce((s, it, i) => s + Number(prices[`${it.name}_${i}`] || 0) * it.qty, 0);
+  const prCurrency = useMemo(() => {
+    const counts: Record<string, number> = {};
+    allItems.forEach((it: any) => { const c = it.currency || "BDT"; counts[c] = (counts[c] ?? 0) + 1; });
+    return Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0] ?? "BDT";
+  }, [allItems]);
+  const [currency, setCurrency] = useState("");
+  const bidCurrency = currency || prCurrency;
+  // VAT mode is tender-wise: every vendor quotes on the same basis
+  const inclusive = !!tender.vat_inclusive;
+  const vatRate = Number(tender.vat_percent ?? 0);
+  const taxRate = Number(tender.tax_percent ?? 0);
+  const vatAmt = total * vatRate / 100;
+  const taxAmt = total * taxRate / 100;
+  const grand = inclusive ? total : total + vatAmt + taxAmt;
 
   if (!vendor)
     return (
@@ -57,6 +73,7 @@ export default function SubmitBid({ tender, vendor }: any) {
     const fd = new FormData();
     items.forEach((it, i) => {
       fd.append(`item_prices[${i}][name]`, it.name);
+      fd.append(`item_prices[${i}][item_index]`, String(it.item_index));
       fd.append(`item_prices[${i}][qty]`, String(it.qty));
       fd.append(`item_prices[${i}][unit]`, it.unit);
       fd.append(`item_prices[${i}][unit_price]`, String(Number(prices[`${it.name}_${i}`] || 0)));
@@ -64,6 +81,7 @@ export default function SubmitBid({ tender, vendor }: any) {
     });
     if (notes) fd.append("notes", notes);
     if (file) fd.append("document", file);
+    fd.append("currency", bidCurrency);
     router.post(`/app/my-tenders/${tender.id}/bid`, fd, {
       onSuccess: () => sa.alert("Bid submitted", "Your bid has been submitted successfully.", "success"),
       onError: (e) => sa.alert("Error", Object.values(e).join(", "), "error"),
@@ -87,6 +105,11 @@ export default function SubmitBid({ tender, vendor }: any) {
           <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
             <Gavel className="h-4.5 w-4.5 text-accent" /> Item-wise pricing
           </div>
+          <div className="rounded-xl border-2 border-warning/40 bg-warning/10 p-4 text-sm font-bold text-foreground">
+            {inclusive
+              ? `Quote your unit prices INCLUDING VAT${vatRate > 0 ? ` (${vatRate}%)` : ""}. Do not add VAT on top — your quoted price is the final price.`
+              : `Quote your unit prices EXCLUSIVE of VAT${vatRate > 0 ? ` (${vatRate}% VAT will be added on top of your total)` : ""}. Do not include VAT in your unit prices.`}
+          </div>
           {items.length === 0 && (
             <div className="text-sm text-foreground py-4 bg-muted/20 rounded-lg p-4 border border-border/40">
               Your vendor category has not been invited for any items in this tender.
@@ -101,7 +124,7 @@ export default function SubmitBid({ tender, vendor }: any) {
                       <th className="px-4 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-foreground/80">Item</th>
                       <th className="px-4 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-foreground/80">Qty</th>
                       <th className="px-4 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-foreground/80">Unit</th>
-                      <th className="px-4 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-foreground/80">Unit price (BDT)</th>
+                      <th className="px-4 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-foreground/80">Unit price ({bidCurrency})</th>
                       <th className="px-4 py-3.5 text-right text-xs font-semibold uppercase tracking-wider text-foreground/80">Line total</th>
                       <th className="px-4 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-foreground/80">Remarks</th>
                     </tr>
@@ -131,10 +154,23 @@ export default function SubmitBid({ tender, vendor }: any) {
                   <tfoot>
                     <tr className="font-bold bg-gradient-to-r from-muted/30 to-muted/10">
                       <td colSpan={4} className="text-right px-4 py-3.5 text-sm text-foreground">Total bid value</td>
-                      <td className="text-right font-mono px-4 py-3.5 text-lg">{total.toFixed(2)} BDT</td>
+                      <td className="text-right font-mono px-4 py-3.5 text-lg">{total.toFixed(2)} {bidCurrency}</td>
                     </tr>
                   </tfoot>
                 </table>
+              </div>
+                <div className="space-y-1.5">
+                  <Label>Currency</Label>
+                  <select value={bidCurrency} onChange={(e) => setCurrency(e.target.value)}
+                    className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-accent/25">
+                    {["BDT", "USD", "EUR", "GBP", "INR"].map((c) => <option key={c} value={c}>{c}{c === prCurrency ? " (PR currency)" : ""}</option>)}
+                  </select>
+                </div>
+              <div className="rounded-xl border border-border/60 bg-muted/20 p-4 text-sm space-y-1.5">
+                <div className="flex justify-between text-foreground"><span>Base total</span><span className="font-mono font-semibold">{total.toFixed(2)} {bidCurrency}</span></div>
+                <div className="flex justify-between text-foreground"><span>VAT ({vatRate}%){inclusive ? " included" : ""}</span><span className="font-mono font-semibold">{vatAmt.toFixed(2)} {bidCurrency}</span></div>
+                <div className="flex justify-between text-foreground"><span>TAX ({taxRate}%){inclusive ? " included" : ""}</span><span className="font-mono font-semibold">{taxAmt.toFixed(2)} {bidCurrency}</span></div>
+                <div className="flex justify-between text-foreground font-bold text-base pt-1.5 border-t border-border/40"><span>Grand total</span><span className="font-mono">{grand.toFixed(2)} {bidCurrency}</span></div>
               </div>
               <div className="space-y-1.5">
                 <Label>Quotation document (optional, PDF)</Label>

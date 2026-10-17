@@ -10,6 +10,7 @@ use App\Models\WorkflowType;
 use App\Models\WorkflowStep;
 use App\Services\ErpSyncService;
 use App\Models\CsTenderLog;
+use App\Support\CsAudit;
 use App\Support\DeviceInfo;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -24,8 +25,8 @@ class CsController extends Controller {
 
     public function show(Cs $cs) {
         session_write_close();
-        $cs->load(['tender.pr', 'workflowType', 'currentStep', 'tenderLogs.newTender', 'tenderLogs.actor']);
-        $items = $cs->items()->with('vendor:id,name,erp_code,email')->orderBy('rank')->get();
+        $cs->load(['tender.pr', 'workflowType', 'currentStep', 'tenderLogs.newTender', 'tenderLogs.actor', 'creator:id,full_name', 'auditLogs.actor:id,full_name']);
+        $items = $cs->items()->with('vendor:id,name,erp_code,email', 'bid:id,currency,price_includes_tax')->orderBy('rank')->get();
         $selections = $cs->selections()->with('vendor:id,name,erp_code')->get();
         $approvals = $cs->approvals()->with('workflowStep', 'actor:id,full_name')->orderBy('acted_at')->get();
         $erpLogs = $cs->erpLogs()->orderByDesc('synced_at')->get();
@@ -59,6 +60,16 @@ class CsController extends Controller {
         \App\Models\CsItem::where('cs_id', $cs->id)->update(['selected' => false]);
         \App\Models\CsItem::where('cs_id', $cs->id)
             ->whereIn('vendor_id', $selectedVendorIds)->update(['selected' => true]);
+
+        $awardedTotal = (float) collect($data['awards'])->sum('qty');
+        CsAudit::log(
+            $cs,
+            'awards_saved',
+            'Awards updated for item #' . ($data['item_index'] + 1) . ' (awarded qty ' . $awardedTotal . ')',
+            $r,
+            ['item_index' => $data['item_index'], 'awards' => $data['awards']]
+        );
+
         return back();
     }
 
@@ -89,6 +100,16 @@ class CsController extends Controller {
             'current_step_id' => $firstStep->id,
             'submitted_at' => now(),
         ]);
+
+        $wfName = WorkflowType::where('id', $data['workflow_type_id'])->value('name');
+        CsAudit::log(
+            $cs,
+            'submitted',
+            'Submitted for approval' . ($wfName ? " via workflow '{$wfName}'" : ''),
+            $r,
+            ['workflow_type_id' => $data['workflow_type_id']]
+        );
+
         return back()->with('success', 'Submitted for approval');
     }
 
@@ -210,7 +231,7 @@ class CsController extends Controller {
         }
 
         $cs->load(['tender.pr', 'approvals.workflowStep', 'approvals.actor:id,full_name', 'workflowType']);
-        $items = $cs->items()->with('vendor:id,name,erp_code,email')->orderBy('rank')->get();
+        $items = $cs->items()->with('vendor:id,name,erp_code,email', 'bid:id,currency,price_includes_tax')->orderBy('rank')->get();
         $selections = $cs->selections()->with('vendor:id,name,erp_code')->where('selected', true)->get();
         $prItems = $cs->tender->pr->items ?? [];
 
@@ -220,9 +241,10 @@ class CsController extends Controller {
         return $pdf->download($filename);
     }
 
-    public function sendToErp(Cs $cs, ErpSyncService $svc) {
+    public function sendToErp(Request $r, Cs $cs, ErpSyncService $svc) {
         try {
             $svc->push($cs);
+            CsAudit::log($cs, 'erp_sent', 'Award pushed to ERP system', $r);
             return back()->with('success', 'Sent to ERP');
         } catch (\Throwable $e) {
             return back()->with('error', $e->getMessage());
