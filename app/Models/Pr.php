@@ -10,9 +10,13 @@ class Pr extends Model
     use HasFactory;
 
     protected $table = 'prs';
-    protected $fillable = ['pr_number', 'title', 'department', 'items', 'status', 'created_by'];
+    protected $fillable = [
+        'pr_number', 'title', 'department', 'items', 'status', 'created_by',
+        'document_type', 'document_date', 'purchase_org', 'purchase_group',
+        'purchase_group_desc', 'currency', 'source', 'synced_at',
+    ];
     protected $appends = ['derived_status'];
-    protected $casts = ['items' => 'array'];
+    protected $casts = ['items' => 'array', 'document_date' => 'date', 'synced_at' => 'datetime'];
 
     public function tenders() { return $this->hasMany(Tender::class); }
     public function assignments() { return $this->hasMany(PrItemAssignment::class); }

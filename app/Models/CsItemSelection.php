@@ -14,5 +14,6 @@ class CsItemSelection extends Model
     protected $casts = ['selected' => 'boolean', 'unit_price' => 'decimal:2'];
 
     public function vendor() { return $this->belongsTo(Vendor::class); }
+    public function bid() { return $this->belongsTo(Bid::class); }
 
 }

@@ -1,0 +1,30 @@
+{
+	"PO_ETender": {
+		"PurchaseOrderNo": "",
+		"DocumentType": "",
+		"Vendor": "",
+		"DocumentDate": "",
+		"PurchaseOrganization": "",
+		"PurchaseGroup": "",
+		"CompanyCode": "",
+		"Currency": "",
+		"PODocumentDate": "",
+		"Items": [
+			{
+				"PurchaseOrderNo": "",
+				"ItemNo": "",
+				"MaterialCode": "",
+				"MaterialDescription": "",
+				"POQuantity": "",
+				"BaseUnitOfMeasure": "",
+				"DeliveryDate": "",
+				"NetPrice": "",
+				"Per": "",
+				"OrderUnitOfMeasure": "",
+				"PlantCode": "",
+				"IsReturnGoods": "",
+				"ItemText": ""
+			}
+		]
+	}
+}

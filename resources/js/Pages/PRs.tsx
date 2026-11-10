@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useSweetAlert } from "@/components/ui/extended/SweetAlert";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogTrigger } from "@/components/ui/dialog";
-import { Plus, RefreshCw, ChevronRight, Trash2, ExternalLink, FileStack, CheckCircle2, Clock, Activity } from "lucide-react";
+import { Plus, ChevronRight, Trash2, ExternalLink, FileStack, CheckCircle2, Clock, Activity } from "lucide-react";
 
 export default function PRs({ prs }: any) {
   const { props } = usePage();
@@ -36,15 +36,6 @@ export default function PRs({ prs }: any) {
     if (deptFilter && p.department !== deptFilter) return false;
     return true;
   }), [prs, statusFilter, deptFilter]);
-
-  const sync = async () => {
-    const ok = await sa.confirmAction("Sync from ERP?", "Fetch latest purchase requisitions from the ERP system.", "Sync");
-    if (!ok) return;
-    router.post("/app/prs/sync", {}, {
-      onSuccess: () => sa.alert("PRs synced", "Latest purchase requisitions have been synced.", "success"),
-      onError: (e) => sa.alert("Error", Object.values(e).join(", "), "error"),
-    });
-  };
 
   const setItem = (i: number, field: string, value: string) => {
     const copy = [...form.items];
@@ -104,7 +95,14 @@ export default function PRs({ prs }: any) {
       key: "pr_number",
       label: "PR Number",
       sortable: true,
-      render: (r) => <span className="font-mono text-xs bg-muted/60 px-2 py-0.5 rounded-md whitespace-nowrap">{r.pr_number}</span>
+      render: (r) => (
+        <span className="inline-flex items-center gap-1.5">
+          <span className="font-mono text-xs bg-muted/60 px-2 py-0.5 rounded-md whitespace-nowrap">{r.pr_number}</span>
+          {r.source === "sap" && (
+            <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-info/10 text-info border border-info/20">SAP</span>
+          )}
+        </span>
+      )
     },
     {
       key: "title",
@@ -116,7 +114,16 @@ export default function PRs({ prs }: any) {
       key: "department",
       label: "Department",
       sortable: true,
-      render: (r) => <span className="text-xs text-foreground whitespace-nowrap">{r.department ?? "—"}</span>
+      render: (r) => (
+        <div className="min-w-0">
+          <div className="text-xs text-foreground whitespace-nowrap">{r.department ?? "—"}</div>
+          {(r.document_type || r.purchase_group_desc) && (
+            <div className="text-[10px] text-foreground/60 whitespace-nowrap">
+              {r.document_type ?? ""}{r.purchase_group_desc ? ` · ${r.purchase_group_desc}` : ""}
+            </div>
+          )}
+        </div>
+      )
     },
     {
       key: "budget",
@@ -171,7 +178,7 @@ export default function PRs({ prs }: any) {
       key: "created_at",
       label: "Synced",
       sortable: true,
-      render: (r) => <span className="text-xs text-foreground whitespace-nowrap">{new Date(r.created_at).toLocaleDateString()}</span>
+      render: (r) => <span className="text-xs text-foreground whitespace-nowrap">{new Date(r.synced_at ?? r.created_at).toLocaleDateString()}</span>
     },
     {
       key: "actions" as string,
@@ -215,9 +222,6 @@ export default function PRs({ prs }: any) {
         description="Purchase requisitions synced from your ERP system. Convert open requisitions into tenders."
         actions={
           <div className="flex gap-2 flex-wrap">
-            <Button variant="outline" onClick={sync} className="gap-2">
-              <RefreshCw className="h-4 w-4" /> Sync from ERP
-            </Button>
             <Dialog open={open} onOpenChange={setOpen}>
               <DialogTrigger asChild>
                 <Button onClick={() => setOpen(true)} className="gap-2">

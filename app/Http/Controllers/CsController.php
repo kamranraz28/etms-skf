@@ -32,7 +32,8 @@ class CsController extends Controller {
         $erpLogs = $cs->erpLogs()->orderByDesc('synced_at')->get();
         $prItems = $cs->tender->pr->items ?? [];
         $workflowTypes = WorkflowType::with('steps')->orderBy('name')->get();
-        return Inertia::render('CS/Show', compact('cs', 'items', 'selections', 'approvals', 'erpLogs', 'prItems', 'workflowTypes'));
+        $sapRfqs = $cs->sapRfqs()->get();
+        return Inertia::render('CS/Show', compact('cs', 'items', 'selections', 'approvals', 'erpLogs', 'prItems', 'workflowTypes', 'sapRfqs'));
     }
 
     public function award(Request $r, Cs $cs) {

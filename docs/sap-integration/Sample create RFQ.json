@@ -1,0 +1,45 @@
+{
+  "Create_RFQ": {
+    "DocumentType": "RFQ",
+    "Vendor": "0000123456",
+    "DocumentDate": "20261102",
+    "PurchaseOrganization": "1000",
+    "PurchaseGroup": "001",
+    "CompanyCode": "1000",
+    "Currency": "BDT",
+    "QuotationDeadline": "2026-11-15",
+    "ETenderReference": "ET20260001",
+    "Items": [
+      {
+        "ItemNo": "00010",
+        "MaterialCode": "MAT-100001",
+        "RFQQuantity": "100.000",
+        "BaseUnitOfMeasure": "EA",
+        "DeliveryDate": "2026-12-01",
+        "NetPrice": "2500.50",
+        "Per": "1",
+        "OrderUnitOfMeasure": "EA",
+        "PlantCode": "1000",
+        "IsReturnGoods": "N",
+        "PurchaseRequisition": "0010001234",
+        "PurchaseRequisitionItemNo": "0010",
+        "ItemText": "Supply of material as per the required technical specification."
+      },
+      {
+        "ItemNo": "00020",
+        "MaterialCode": "MAT-100002",
+        "RFQQuantity": "50.000",
+        "BaseUnitOfMeasure": "EA",
+        "DeliveryDate": "2026-12-10",
+        "NetPrice": "1750.00",
+        "Per": "1",
+        "OrderUnitOfMeasure": "EA",
+        "PlantCode": "1000",
+        "IsReturnGoods": "N",
+        "PurchaseRequisition": "0010001234",
+        "PurchaseRequisitionItemNo": "0020",
+        "ItemText": "Second RFQ line-item description."
+      }
+    ]
+  }
+}

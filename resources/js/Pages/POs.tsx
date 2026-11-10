@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useSweetAlert } from "@/components/ui/extended/SweetAlert";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogTrigger } from "@/components/ui/dialog";
-import { Plus, RefreshCw, Trash2, ClipboardList, TrendingUp, CheckCircle, Clock } from "lucide-react";
+import { Plus, Trash2, ClipboardList, TrendingUp, CheckCircle, Clock } from "lucide-react";
 
 export default function POs({ pos }: any) {
   const { props } = usePage();
@@ -33,15 +33,6 @@ export default function POs({ pos }: any) {
     if (vendorFilter && p.vendor_erp_code !== vendorFilter) return false;
     return true;
   }), [pos, statusFilter, vendorFilter]);
-
-  const sync = async () => {
-    const ok = await sa.confirmAction("Sync from ERP?", "Fetch latest purchase orders from the ERP system.", "Sync");
-    if (!ok) return;
-    router.post("/app/pos/sync", {}, {
-      onSuccess: () => sa.alert("POs synced", "Latest purchase orders have been synced.", "success"),
-      onError: (e) => sa.alert("Error", Object.values(e).join(", "), "error"),
-    });
-  };
 
   const createManual = async () => {
     if (!form.po_number.trim()) { sa.alert("PO number required", "Enter a PO number.", "error"); return; }
@@ -98,13 +89,31 @@ export default function POs({ pos }: any) {
       key: "po_number",
       label: "PO Number",
       sortable: true,
-      render: (r) => <span className="font-mono text-xs bg-muted/60 px-2 py-0.5 rounded-md whitespace-nowrap">{r.po_number}</span>
+      render: (r) => (
+        <span className="inline-flex items-center gap-1.5">
+          <span className="font-mono text-xs bg-muted/60 px-2 py-0.5 rounded-md whitespace-nowrap">{r.po_number}</span>
+          {r.source === "sap" && (
+            <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-info/10 text-info border border-info/20">SAP</span>
+          )}
+        </span>
+      )
     },
     {
       key: "vendor_erp_code",
       label: "Vendor ERP",
       sortable: true,
       render: (r) => <span className="font-mono text-xs text-foreground">{r.vendor_erp_code ?? "—"}</span>
+    },
+    {
+      key: "sap_ref",
+      label: "SAP Ref",
+      sortable: false,
+      render: (r: any) => (
+        <div className="text-[10px] text-foreground/70 whitespace-nowrap">
+          <div className="font-semibold text-foreground">{r.document_type ?? "—"}{r.company_code ? ` · Co ${r.company_code}` : ""}</div>
+          {r.purchase_group_desc && <div className="truncate max-w-[160px]">{r.purchase_group_desc}</div>}
+        </div>
+      )
     },
     {
       key: "po_date",
@@ -119,7 +128,7 @@ export default function POs({ pos }: any) {
       render: (r) => {
         const raw = r.items ?? [];
         const total = raw.reduce((s: number, i: any) => s + (i.total_price ?? 0), 0);
-        const preview = raw.slice(0, 2).map((i: any) => `${i.name} ×${i.qty}`).join(", ");
+        const preview = raw.slice(0, 2).map((i: any) => `${i.material_code ? i.material_code + " · " : ""}${i.name} ×${i.qty}`).join(", ");
         return (
           <div className="min-w-0 max-w-[250px]">
             <div className="text-xs text-foreground truncate font-medium">
@@ -142,7 +151,7 @@ export default function POs({ pos }: any) {
       key: "created_at",
       label: "Synced",
       sortable: true,
-      render: (r) => <span className="text-xs text-foreground whitespace-nowrap">{new Date(r.created_at).toLocaleDateString()}</span>
+      render: (r) => <span className="text-xs text-foreground whitespace-nowrap">{new Date(r.synced_at ?? r.created_at).toLocaleDateString()}</span>
     },
     {
       key: "actions" as string,
@@ -174,9 +183,6 @@ export default function POs({ pos }: any) {
         description="Purchase orders synced from the ERP. Track active order statuses and payments."
         actions={
           <div className="flex gap-2 flex-wrap">
-            <Button variant="outline" onClick={sync} className="gap-2">
-              <RefreshCw className="h-4 w-4" /> Sync from ERP
-            </Button>
             <Dialog open={open} onOpenChange={setOpen}>
               <DialogTrigger asChild>
                 <Button onClick={() => setOpen(true)} className="gap-2">

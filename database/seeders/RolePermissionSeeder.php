@@ -32,11 +32,13 @@ class RolePermissionSeeder extends Seeder
         'claims.decide' => ['Decide claims', 'Staff'],
         'claims.view_all' => ['See all claims + filters', 'Staff'],
         'claims.history' => ['View claims history', 'Staff'],
+        'materials.view' => ['View material master & MPN data', 'Staff'],
         // Administration
         'users.manage' => ['Manage users', 'Administration'],
         'roles.manage' => ['Manage roles & permissions', 'Administration'],
         'workflow.manage' => ['Manage workflow types', 'Administration'],
         'settings.manage' => ['Manage settings', 'Administration'],
+        'integrations.view' => ['View SAP integration log', 'Administration'],
     ];
 
     public function run(): void
@@ -64,7 +66,7 @@ class RolePermissionSeeder extends Seeder
         // Grants mirror the previous hardcoded route access.
         $staffView = [
             'vendors.view', 'vendor_categories.view', 'prs.view', 'pos.view',
-            'tenders.view', 'cs.view', 'claims.view',
+            'tenders.view', 'cs.view', 'claims.view', 'materials.view', 'integrations.view',
         ];
         $staffManage = [
             'prs.manage', 'pos.manage', 'tenders.manage',

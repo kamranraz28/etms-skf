@@ -23,7 +23,7 @@ const EVENT_META: Record<string, { label: string; icon: any; color: string }> = 
 };
 
 export default function CSShow({
-  cs, items, selections, approvals, erpLogs, prItems, workflowTypes,
+  cs, items, selections, approvals, erpLogs, prItems, workflowTypes, sapRfqs,
 }: any) {
   const { props } = usePage<PageSharedProps>();
   const permissions = usePermissions();
@@ -121,17 +121,7 @@ export default function CSShow({
     });
   };
 
-  const sendToErp = () =>
-    sa.confirmAction("Send to ERP?", "This will push the award to the ERP system.", "Send").then((ok) => {
-      if (ok) router.post(`/app/cs/${cs.id}/erp`, {}, {
-        onSuccess: () => sa.alert("Sent to ERP", "The award has been pushed to the ERP system.", "success"),
-        onError: (e) => sa.alert("Error", Object.values(e).join(", "), "error"),
-      });
-    });
-
   const lowestBidDetails = items[0];
-  const lastErp = erpLogs[0];
-  const erpDone = lastErp?.status === "success";
   const workflowSteps = cs.workflow_type?.steps ?? [];
 
   const approvalMap = useMemo(() => {
@@ -139,6 +129,52 @@ export default function CSShow({
     approvals.forEach((a: any) => { if (a.workflow_step_id) m[a.workflow_step_id] = a; });
     return m;
   }, [approvals]);
+
+  const rfqByVendor = useMemo(() => {
+    const m: Record<number, any> = {};
+    (sapRfqs ?? []).forEach((r: any) => { m[r.vendor_id] = r; });
+    return m;
+  }, [sapRfqs]);
+
+  const rfqVendors = useMemo(() => {
+    const map = new Map<number, any>();
+    (selections ?? []).forEach((s: any) => {
+      if (!s.selected || Number(s.qty) <= 0) return;
+      const row = map.get(s.vendor_id) ?? {
+        id: s.vendor_id,
+        name: s.vendor?.name ?? `Vendor ${s.vendor_id}`,
+        erp_code: s.vendor?.erp_code ?? null,
+        items: 0,
+      };
+      row.items += 1;
+      map.set(s.vendor_id, row);
+    });
+    return Array.from(map.values());
+  }, [selections]);
+
+  const rfqAction = (vendor: any, action: "send" | "maintain") => {
+    const url = action === "send"
+      ? `/app/cs/${cs.id}/rfq/${vendor.id}`
+      : `/app/cs/${cs.id}/rfq/${vendor.id}/maintain`;
+    const title = action === "send" ? "Send RFQ to SAP?" : "Maintain RFQ in SAP?";
+    const description = action === "send"
+      ? `Send the awarded items for "${vendor.name}" to SAP?`
+      : `Push the latest awarded data for "${vendor.name}" to SAP?`;
+    sa.confirmAction(title, description, action === "send" ? "Send" : "Maintain").then((ok) => {
+      if (!ok) return;
+      router.post(url, {}, {
+        preserveScroll: true,
+        onSuccess: (page: any) => {
+          const flash = page.props?.flash ?? {};
+          if (flash.success) sa.alert("SAP", flash.success, "success");
+          else if (flash.error) sa.alert("SAP error", flash.error, "error");
+        },
+        onError: (e: any) => sa.alert("Error", Object.values(e).join(", "), "error"),
+      });
+    });
+  };
+  const sendRfq = (v: any) => rfqAction(v, "send");
+  const maintainRfq = (v: any) => rfqAction(v, "maintain");
 
   // Unified chronological CS audit trail: generation/modifications + approvals + re-tender.
   const timeline = useMemo(() => {
@@ -644,18 +680,60 @@ export default function CSShow({
               
               {cs.status === "approved" && (
                 <>
-                  {canErp && !erpDone && (
-                    <Button className="w-full h-10 text-xs font-semibold" onClick={sendToErp}>
-                      <Upload className="h-4 w-4 mr-1.5" /> Push Awards to ERP
-                    </Button>
-                  )}
-                  {erpDone && (
-                    <div className="bg-success/[0.04] border border-success/20 rounded-xl p-3.5 flex items-start gap-2.5 shadow-xs">
-                      <CheckCircle2 className="h-4.5 w-4.5 text-success shrink-0 mt-0.5" />
-                      <div>
-                        <div className="text-xs font-bold text-success">ERP Transmitted Successfully</div>
-                        <div className="text-[9px] font-mono text-success/80 mt-1">Ref ID: {lastErp?.response_data?.erp_reference}</div>
+                  {canErp && (
+                    <div className="space-y-3">
+                      <div className="flex items-center gap-2 pb-2 border-b border-border/40">
+                        <Upload className="h-4 w-4 text-accent" />
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-foreground/80">SAP RFQ</span>
                       </div>
+                      {rfqVendors.length === 0 ? (
+                        <div className="text-[10px] text-foreground/70 bg-muted/20 border border-border/40 rounded-xl p-3">
+                          No awarded vendors on this statement.
+                        </div>
+                      ) : rfqVendors.map((v: any) => {
+                        const sync = rfqByVendor[v.id];
+                        const sent = sync?.status === "sent";
+                        const sending = sync?.status === "sending";
+                        const failed = sync?.status === "failed";
+                        const noErp = !v.erp_code;
+                        return (
+                          <div key={v.id} className="rounded-xl border border-border/40 bg-muted/10 p-3 space-y-2">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="text-xs font-semibold text-foreground truncate">{v.name}</div>
+                                <div className="text-[10px] font-mono text-foreground/70">{v.erp_code ?? "No ERP code"}</div>
+                              </div>
+                              <span className={cn(
+                                "text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md border shrink-0",
+                                sent ? "bg-success/10 text-success border-success/25"
+                                  : failed ? "bg-destructive/10 text-destructive border-destructive/25"
+                                    : "bg-muted/60 text-foreground/70 border-border/40",
+                              )}>
+                                {sent ? "Sent" : sending ? "Sending" : failed ? "Failed" : "Not sent"}
+                              </span>
+                            </div>
+                            <div className="text-[10px] text-foreground/70">
+                              {v.items} item(s){sync?.sap_rfq_number ? ` · RFQ ${sync.sap_rfq_number}` : ""}
+                            </div>
+                            {sync?.last_error && (
+                              <div className="text-[10px] text-destructive break-words">{sync.last_error}</div>
+                            )}
+                            {sending ? (
+                              <Button className="w-full h-8 text-[11px] font-semibold" disabled>
+                                <RefreshCw className="h-3.5 w-3.5 mr-1.5 animate-spin-slow" /> Sending…
+                              </Button>
+                            ) : sent ? (
+                              <Button className="w-full h-8 text-[11px] font-semibold" variant="outline" onClick={() => maintainRfq(v)}>
+                                <RefreshCw className="h-3.5 w-3.5 mr-1.5" /> Maintain RFQ
+                              </Button>
+                            ) : (
+                              <Button className="w-full h-8 text-[11px] font-semibold" onClick={() => sendRfq(v)} disabled={noErp} title={noErp ? "Vendor has no ERP code" : undefined}>
+                                <Send className="h-3.5 w-3.5 mr-1.5" /> {failed ? "Retry RFQ" : "Send RFQ"}
+                              </Button>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
                   <a href={`/app/cs/${cs.id}/pdf`} target="_blank" className="block">
@@ -695,7 +773,7 @@ export default function CSShow({
                       {[
                         { label: "Draft & Award Selection", done: !["draft"].includes(cs.status) },
                         ...workflowSteps.map((s: any) => ({ label: s.label, done: approvals.some((a: any) => a.workflow_step_id === s.id && a.decision === "approved"), current: cs.current_step_id === s.id })),
-                        { label: "ERP Transmission", done: cs.status === "approved" && erpDone },
+                        { label: "SAP RFQ Sent", done: cs.status === "approved" && rfqVendors.length > 0 && rfqVendors.every((v: any) => rfqByVendor[v.id]?.status === "sent") },
                       ].map((s: any, i: number) => (
                         <li key={i} className={`flex items-center gap-2 ${s.done ? "text-success font-semibold" : s.current ? "text-accent font-bold" : "text-foreground/70"}`}>
                           {s.done ? (

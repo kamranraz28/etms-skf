@@ -3,8 +3,10 @@ import { AppRole, PageSharedProps } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Link, router, usePage } from "@inertiajs/react";
 import {
+    Activity,
     Boxes,
     Building2,
+    Database,
     ChevronDown,
     ChevronLeft,
     ClipboardList,
@@ -53,6 +55,7 @@ const NAV: NavItem[] = [
   // Master Data
   { href: "/app/vendors", label: "Vendors", icon: <Building2 className="h-4 w-4" />, permission: "vendors.view", group: "masterdata" },
   { href: "/app/vendor-categories", label: "Vendor Categories", icon: <Tag className="h-4 w-4" />, permission: "vendor_categories.view", group: "masterdata" },
+  { href: "/app/materials", label: "Materials & MPN", icon: <Database className="h-4 w-4" />, permission: "materials.view", group: "masterdata" },
   // Vendor Portal
   { href: "/app", label: "Dashboard", icon: <LayoutDashboard className="h-4 w-4" />, roles: ["vendor"], group: "portal" },
   { href: "/app/my-tenders", label: "My Tenders", icon: <Gavel className="h-4 w-4" />, roles: ["vendor"], group: "portal" },
@@ -63,6 +66,7 @@ const NAV: NavItem[] = [
   { href: "/app/users", label: "Users & Roles", icon: <ShieldCheck className="h-4 w-4" />, permission: "users.manage", group: "admin" },
   { href: "/app/roles", label: "Roles & Permissions", icon: <KeyRound className="h-4 w-4" />, permission: "roles.manage", group: "admin" },
   { href: "/app/workflow-types", label: "Workflow Types", icon: <Workflow className="h-4 w-4" />, permission: "workflow.manage", group: "admin" },
+  { href: "/app/integration-logs", label: "Integration Log", icon: <Activity className="h-4 w-4" />, permission: "integrations.view", group: "admin" },
   { href: "/app/settings", label: "Settings", icon: <Settings className="h-4 w-4" />, permission: "settings.manage", group: "admin" },
 ];
 

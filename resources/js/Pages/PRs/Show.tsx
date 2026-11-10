@@ -70,6 +70,42 @@ export default function PrShow({ pr, approvedCsList }: any) {
               <span className="text-xs font-semibold text-foreground uppercase tracking-wider">Department</span>
               <span className="text-sm font-semibold text-foreground">{pr.department ?? "—"}</span>
             </div>
+            {pr.document_type && (
+              <div className="flex justify-between items-center pb-3 border-b border-border/40">
+                <span className="text-xs font-semibold text-foreground uppercase tracking-wider">SAP Doc Type</span>
+                <span className="text-sm font-semibold text-foreground">{pr.document_type}</span>
+              </div>
+            )}
+            {pr.purchase_group_desc && (
+              <div className="flex justify-between items-center pb-3 border-b border-border/40">
+                <span className="text-xs font-semibold text-foreground uppercase tracking-wider">Purchase Group</span>
+                <span className="text-sm font-semibold text-foreground text-right">{pr.purchase_group_desc} {pr.purchase_group ? `(${pr.purchase_group})` : ""}</span>
+              </div>
+            )}
+            {pr.purchase_org && (
+              <div className="flex justify-between items-center pb-3 border-b border-border/40">
+                <span className="text-xs font-semibold text-foreground uppercase tracking-wider">Purchase Org</span>
+                <span className="text-sm font-semibold text-foreground">{pr.purchase_org}</span>
+              </div>
+            )}
+            {pr.document_date && (
+              <div className="flex justify-between items-center pb-3 border-b border-border/40">
+                <span className="text-xs font-semibold text-foreground uppercase tracking-wider">Document Date</span>
+                <span className="text-sm font-semibold text-foreground">{new Date(pr.document_date).toLocaleDateString()}</span>
+              </div>
+            )}
+            {pr.currency && (
+              <div className="flex justify-between items-center pb-3 border-b border-border/40">
+                <span className="text-xs font-semibold text-foreground uppercase tracking-wider">Currency</span>
+                <span className="text-sm font-semibold text-foreground">{pr.currency}</span>
+              </div>
+            )}
+            {pr.source && (
+              <div className="flex justify-between items-center pb-3 border-b border-border/40">
+                <span className="text-xs font-semibold text-foreground uppercase tracking-wider">Source</span>
+                <span className="text-sm font-semibold text-foreground">{pr.source === "sap" ? "SAP (ERP)" : "Manual"}</span>
+              </div>
+            )}
             <div className="flex justify-between items-center pb-3 border-b border-border/40">
               <span className="text-xs font-semibold text-foreground uppercase tracking-wider">Items Synced</span>
               <span className="text-sm font-semibold text-foreground">{totalItems} item{totalItems !== 1 ? "s" : ""}</span>
@@ -82,7 +118,7 @@ export default function PrShow({ pr, approvedCsList }: any) {
             </div>
             <div className="flex justify-between items-center">
               <span className="text-xs font-semibold text-foreground uppercase tracking-wider">Sync Date</span>
-              <span className="text-xs font-medium text-foreground">{new Date(pr.created_at).toLocaleString()}</span>
+              <span className="text-xs font-medium text-foreground">{new Date(pr.synced_at ?? pr.created_at).toLocaleString()}</span>
             </div>
           </div>
         </div>
@@ -116,7 +152,16 @@ export default function PrShow({ pr, approvedCsList }: any) {
                   return (
                     <tr key={idx} className="hover:bg-muted/10 transition-colors">
                       <td className="px-5 py-4 font-mono text-xs text-foreground/70">{idx + 1}</td>
-                      <td className="px-5 py-4 font-semibold text-foreground">{item.name}</td>
+                      <td className="px-5 py-4">
+                        <div className="font-semibold text-foreground">{item.name}</div>
+                        {(item.material_code || item.plant_code || item.delivery_date) && (
+                          <div className="text-[10px] text-foreground/60 mt-0.5 flex flex-wrap gap-x-2">
+                            {item.material_code && <span className="font-mono">Mat: {item.material_code}</span>}
+                            {item.plant_code && <span>Plant: {item.plant_code}</span>}
+                            {item.delivery_date && <span>Delivery: {String(item.delivery_date).slice(0, 10)}</span>}
+                          </div>
+                        )}
+                      </td>
                       <td className="px-5 py-4 whitespace-nowrap">
                         <span className="text-xs font-bold bg-muted/60 text-foreground px-2 py-0.5 rounded-md">
                           {item.qty} {item.unit}

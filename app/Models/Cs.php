@@ -20,6 +20,7 @@ class Cs extends Model
     public function erpLogs() { return $this->hasMany(ErpSync::class); }
     public function tenderLogs() { return $this->hasMany(CsTenderLog::class); }
     public function auditLogs() { return $this->hasMany(CsAuditLog::class); }
+    public function sapRfqs() { return $this->hasMany(SapRfq::class); }
     public function creator() { return $this->belongsTo(User::class, 'created_by'); }
     public function workflowType() { return $this->belongsTo(WorkflowType::class); }
     public function currentStep() { return $this->belongsTo(WorkflowStep::class, 'current_step_id'); }

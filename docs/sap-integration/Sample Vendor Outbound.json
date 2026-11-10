@@ -1,0 +1,29 @@
+{
+	"Vendor_Outbound": {
+		"VendorRole": "FL00",
+		"VendorAccountGroup": "ZSUP",
+		"CompanyCode": "1000",
+		"PurchaseOrganization": "1000",
+		"Items": [
+			{
+				"Email": "vendor@example.com",
+				"CountryRegionKey": "IN",
+				"Name": "ABC Industrial Supplies Pvt Ltd",
+				"Name1": "ABC Supplies",
+				"City": "Kolkata",
+				"PostCode": "700001",
+				"Region": "WB",
+				"SearchTerm": "ABCIND",
+				"Street": "10 Industrial Park Road",
+				"Language": "EN",
+				"ReconAccount": "0016000000",
+				"SortKey": "001",
+				"Currency": "INR",
+				"GRBasedInvoiceVerification": "X",
+				"SupplierSchemaGroup": "01",
+				"PaymentTerms": "Z030",
+				"ReturnSupplier": ""
+			}
+		]
+	}
+}

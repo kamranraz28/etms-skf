@@ -1,0 +1,165 @@
+{
+  "info": {
+    "name": "ETMS – RFQ Web Action (session + CSRF)",
+    "description": "Triggers the outbound Create/Maintain RFQ action on an approved Comparative Statement. This is a web action, not an inbound SAP API. Postman handles the session cookie automatically; the scripts extract the CSRF token between steps.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://127.0.0.1:8000" },
+    { "key": "csrf", "value": "" },
+    { "key": "csId", "value": "2" },
+    { "key": "vendorId", "value": "2" }
+  ],
+  "item": [
+    {
+      "name": "1. Login page (get CSRF)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/",
+          "host": ["{{baseUrl}}"],
+          "path": [""]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const html = pm.response.text();",
+              "const m = html.match(/csrf-token\" content=\"([^\"]+)\"/);",
+              "if (m) { pm.collectionVariables.set('csrf', m[1]); console.log('csrf set'); }",
+              "else { console.log('csrf not found'); }"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Login (admin)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-CSRF-TOKEN", "value": "{{csrf}}" }
+        ],
+        "body": {
+          "mode": "urlencoded",
+          "urlencoded": [
+            { "key": "email", "value": "admin@etms.test" },
+            { "key": "password", "value": "password" }
+          ]
+        },
+        "url": {
+          "raw": "{{baseUrl}}/auth/login",
+          "host": ["{{baseUrl}}"],
+          "path": ["auth", "login"]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const html = pm.response.text();",
+              "const m = html.match(/csrf-token\" content=\"([^\"]+)\"/);",
+              "if (m) pm.collectionVariables.set('csrf', m[1]);",
+              "pm.test('login did not error', () => pm.expect(pm.response.code).to.be.below(500));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Open CS page (refresh CSRF)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/app/cs/{{csId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["app", "cs", "{{csId}}"]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const html = pm.response.text();",
+              "const m = html.match(/csrf-token\" content=\"([^\"]+)\"/);",
+              "if (m) pm.collectionVariables.set('csrf', m[1]);",
+              "pm.test('CS page loaded', () => pm.expect(pm.response.code).to.eql(200));",
+              "pm.test('CS/Show component', () => pm.expect(html).to.include('CS\\\\/Show'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Send RFQ (Create)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-CSRF-TOKEN", "value": "{{csrf}}" },
+          { "key": "Referer", "value": "{{baseUrl}}/app/cs/{{csId}}" }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/app/cs/{{csId}}/rfq/{{vendorId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["app", "cs", "{{csId}}", "rfq", "{{vendorId}}"]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const html = pm.response.text();",
+              "const ok = html.match(/RFQ sent to SAP[^&<\"]*/);",
+              "const err = html.match(/RFQ already sent to SAP[^&<\"]*|SAP rejected the RFQ[^&<\"]*|has no ERP code[^&<\"]*/);",
+              "if (ok) console.log('SUCCESS:', ok[0]);",
+              "if (err) console.log('ERROR:', err[0]);",
+              "pm.test('no server error', () => pm.expect(pm.response.code).to.be.below(500));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Maintain RFQ",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-CSRF-TOKEN", "value": "{{csrf}}" },
+          { "key": "Referer", "value": "{{baseUrl}}/app/cs/{{csId}}" }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/app/cs/{{csId}}/rfq/{{vendorId}}/maintain",
+          "host": ["{{baseUrl}}"],
+          "path": ["app", "cs", "{{csId}}", "rfq", "{{vendorId}}", "maintain"]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const html = pm.response.text();",
+              "const ok = html.match(/RFQ updated in SAP[^&<\"]*/);",
+              "const err = html.match(/Send the RFQ to SAP first[^&<\"]*|SAP rejected the RFQ[^&<\"]*/);",
+              "if (ok) console.log('SUCCESS:', ok[0]);",
+              "if (err) console.log('ERROR:', err[0]);",
+              "pm.test('no server error', () => pm.expect(pm.response.code).to.be.below(500));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

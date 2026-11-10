@@ -4,12 +4,14 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\VendorController;
+use App\Http\Controllers\VendorErpController;
 use App\Http\Controllers\VendorCategoryController;
 use App\Http\Controllers\PrController;
 use App\Http\Controllers\PoController;
 use App\Http\Controllers\TenderController;
 use App\Http\Controllers\BidController;
 use App\Http\Controllers\CsController;
+use App\Http\Controllers\CsRfqController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\VendorProfileController;
 use App\Http\Controllers\ClaimController;
@@ -18,6 +20,8 @@ use App\Http\Controllers\WorkflowTypeController;
 use App\Http\Controllers\NegotiationController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\RoleController;
+use App\Http\Controllers\MaterialController;
+use App\Http\Controllers\IntegrationLogController;
 
 // Auth
 Route::middleware('guest')->group(function () {
@@ -43,6 +47,7 @@ Route::middleware('auth')->prefix('app')->name('app.')->group(function () {
         Route::get('/vendors', [VendorController::class, 'index'])->name('vendors.index')->middleware('permission:vendors.view');
         Route::post('/vendors', [VendorController::class, 'store'])->name('vendors.store')->middleware('permission:vendors.manage');
         Route::put('/vendors/{vendor}', [VendorController::class, 'update'])->name('vendors.update')->middleware('permission:vendors.manage');
+        Route::post('/vendors/{vendor}/create-in-sap', [VendorErpController::class, 'createInSap'])->name('vendors.create-in-sap')->middleware('permission:vendors.manage');
         Route::delete('/vendors/{vendor}', [VendorController::class, 'destroy'])->name('vendors.destroy')->middleware('permission:vendors.manage');
 
         Route::get('/vendor-categories', [VendorCategoryController::class, 'index'])->name('vendor-categories.index')->middleware('permission:vendor_categories.view');
@@ -50,15 +55,15 @@ Route::middleware('auth')->prefix('app')->name('app.')->group(function () {
         Route::put('/vendor-categories/{vendorCategory}', [VendorCategoryController::class, 'update'])->name('vendor-categories.update')->middleware('permission:vendor_categories.manage');
         Route::delete('/vendor-categories/{vendorCategory}', [VendorCategoryController::class, 'destroy'])->name('vendor-categories.destroy')->middleware('permission:vendor_categories.manage');
 
+        Route::get('/materials', [MaterialController::class, 'index'])->name('materials.index')->middleware('permission:materials.view');
+
         Route::get('/prs', [PrController::class, 'index'])->name('prs.index')->middleware('permission:prs.view');
         Route::get('/prs/{pr}', [PrController::class, 'show'])->name('prs.show')->middleware('permission:prs.view');
-        Route::post('/prs/sync', [PrController::class, 'sync'])->name('prs.sync')->middleware('permission:prs.manage');
         Route::post('/prs', [PrController::class, 'store'])->name('prs.store')->middleware('permission:prs.manage');
         Route::post('/prs/{pr}/assign-cs', [PrController::class, 'assignCs'])->name('prs.assign-cs')->middleware('permission:prs.manage');
         Route::delete('/prs/{pr}', [PrController::class, 'destroy'])->name('prs.destroy')->middleware('permission:prs.manage');
 
         Route::get('/pos', [PoController::class, 'index'])->name('pos.index')->middleware('permission:pos.view');
-        Route::post('/pos/sync', [PoController::class, 'sync'])->name('pos.sync')->middleware('permission:pos.manage');
         Route::post('/pos', [PoController::class, 'store'])->name('pos.store')->middleware('permission:pos.manage');
         Route::delete('/pos/{po}', [PoController::class, 'destroy'])->name('pos.destroy')->middleware('permission:pos.manage');
 
@@ -79,6 +84,8 @@ Route::middleware('auth')->prefix('app')->name('app.')->group(function () {
         Route::post('/cs/{cs}/submit', [CsController::class, 'submit'])->name('cs.submit')->middleware('permission:cs.manage');
         Route::post('/cs/{cs}/decide', [CsController::class, 'decide'])->name('cs.decide')->middleware('permission:cs.decide');
         Route::post('/cs/{cs}/erp', [CsController::class, 'sendToErp'])->name('cs.erp')->middleware('permission:cs.erp');
+        Route::post('/cs/{cs}/rfq/{vendor}', [CsRfqController::class, 'send'])->name('cs.rfq.send')->middleware('permission:cs.erp');
+        Route::post('/cs/{cs}/rfq/{vendor}/maintain', [CsRfqController::class, 'maintain'])->name('cs.rfq.maintain')->middleware('permission:cs.erp');
         Route::get('/cs/{cs}/pdf', [CsController::class, 'downloadPdf'])->name('cs.pdf')->middleware('permission:cs.view');
 
         // Claims (staff) — index only, parameterized routes come later
@@ -98,6 +105,7 @@ Route::middleware('auth')->prefix('app')->name('app.')->group(function () {
         Route::delete('/roles/{role}', [RoleController::class, 'destroy'])->name('roles.destroy')->middleware('permission:roles.manage');
         Route::put('/roles/{role}/permissions', [RoleController::class, 'updatePermissions'])->name('roles.permissions.update')->middleware('permission:roles.manage');
         Route::get('/claims/history', [ClaimController::class, 'history'])->name('claims.history')->middleware('permission:claims.history');
+        Route::get('/integration-logs', [IntegrationLogController::class, 'index'])->name('integration-logs.index')->middleware('permission:integrations.view');
         Route::get('/settings', [SettingsController::class, 'index'])->name('settings.index')->middleware('permission:settings.manage');
         Route::put('/settings', [SettingsController::class, 'update'])->name('settings.update')->middleware('permission:settings.manage');
         Route::get('/workflow-types', [WorkflowTypeController::class, 'index'])->name('workflow-types.index')->middleware('permission:workflow.manage');

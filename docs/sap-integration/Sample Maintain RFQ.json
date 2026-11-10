@@ -1,0 +1,39 @@
+{
+	"Maintain_RFQ": {
+		"DocumentType": "NB",
+		"Vendor": "0000123456",
+		"DocumentDate": "20261102",
+		"PurchaseOrganization": "1000",
+		"PurchaseGroup": "001",
+		"CompanyCode": "1000",
+		"Currency": "INR",
+		"Item": [
+			{
+				"ItemNo": "00010",
+				"MaterialCode": "MAT-100001",
+				"POQuantity": "100.000",
+				"BaseUnitOfMeasure": "EA",
+				"DeliveryDate": "2026-12-01",
+				"NetPrice": "2500.50",
+				"Per": "1",
+				"OrderUnitOfMeasure": "EA",
+				"PlantCode": "1000",
+				"IsReturnGoods": "",
+				"IsFreeGoods": ""
+			},
+			{
+				"ItemNo": "00020",
+				"MaterialCode": "MAT-100002",
+				"POQuantity": "50.000",
+				"BaseUnitOfMeasure": "EA",
+				"DeliveryDate": "2026-12-10",
+				"NetPrice": "1750.00",
+				"Per": "1",
+				"OrderUnitOfMeasure": "EA",
+				"PlantCode": "1000",
+				"IsReturnGoods": "X",
+				"IsFreeGoods": ""
+			}
+		]
+	}
+}

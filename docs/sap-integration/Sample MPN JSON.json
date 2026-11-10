@@ -1,0 +1,13 @@
+{
+  "MPN_ETender": {
+    "MPNMaterialNumber": "",
+    "InternalMaterialNo": "",
+    "MaterialDescription": "",
+    "MaterialType": "",
+    "MaterialTypeDescription": "",
+    "MaterialGroupType": "",
+    "MaterialGroupDesc": "",
+    "BaseUnitOfMeasure": "",
+    "ManufacturerPartsNo": ""
+  }
+}

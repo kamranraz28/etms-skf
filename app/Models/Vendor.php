@@ -10,8 +10,13 @@ class Vendor extends Model
     use HasFactory;
 
     protected $table = 'vendors';
-    protected $fillable = ['user_id', 'name', 'email', 'phone', 'erp_code', 'status', 'notes'];
-    protected $casts = [];
+    protected $fillable = [
+        'user_id', 'name', 'email', 'phone', 'erp_code', 'status', 'notes',
+        'country', 'city', 'post_code', 'region', 'street', 'search_term',
+        'language', 'account_group', 'company_code', 'purchase_org', 'currency',
+        'payment_terms', 'vendor_role', 'erp_meta', 'source', 'synced_at',
+    ];
+    protected $casts = ['erp_meta' => 'array', 'synced_at' => 'datetime'];
 
     public function user() { return $this->belongsTo(User::class); }
     public function bids() { return $this->hasMany(Bid::class); }

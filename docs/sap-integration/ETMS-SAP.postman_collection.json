@@ -1,0 +1,229 @@
+{
+  "info": {
+    "name": "ETMS – SAP Integration (Phase 1–3)",
+    "description": "Inbound SAP → ETMS endpoints for Material Master, MPN, Vendors, PR and PO. Set the baseUrl and apiKey collection variables before sending.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://127.0.0.1:8000" },
+    { "key": "apiKey", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Material Master – Create",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "X-API-Key", "value": "{{apiKey}}" }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/sap/v1/material-master",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "sap", "v1", "material-master"]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"material_master_ETender\": {\n    \"MaterialNumber\": \"MAT-PM-1001\",\n    \"LanguageKey\": \"EN\",\n    \"MaterialDescription\": \"Postman Test Bearing\",\n    \"IndustrySector\": \"P\",\n    \"MaterialType\": \"ROH\",\n    \"MaterialTypeDesc\": \"Raw Material\",\n    \"MaterialGroupType\": \"110\",\n    \"MaterialGroupDesc\": \"Raw Material\",\n    \"BaseUnitOfMeasure\": \"EA\",\n    \"GrossWeight\": \"12.500\",\n    \"NetWeight\": \"11.000\",\n    \"UnitOfWeight\": \"KG\",\n    \"Items\": [\n      {\n        \"Plant\": \"1000\",\n        \"UnitOfIssue\": \"EA\",\n        \"PurchasingGroup\": \"110\",\n        \"StorageLocation\": \"0001\",\n        \"ValuationArea\": \"1000\",\n        \"ValuationClass\": \"3000\",\n        \"PriceControlIndicator\": \"V\",\n        \"MovingAveragePrice\": \"25.500\",\n        \"PriceUnit\": \"1\"\n      }\n    ]\n  }\n}",
+          "options": { "raw": { "language": "json" } }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 2xx', function () {",
+              "  pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+              "});",
+              "pm.test('status is success', function () {",
+              "  pm.expect(pm.response.json().status).to.eql('success');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Material Master – Change (partial)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "X-API-Key", "value": "{{apiKey}}" }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/sap/v1/material-master/change",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "sap", "v1", "material-master", "change"]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"material_master_ETender\": {\n    \"MaterialNumber\": \"MAT-PM-1001\",\n    \"MaterialDescription\": \"Postman Test Bearing (Revised)\"\n  }\n}",
+          "options": { "raw": { "language": "json" } }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 2xx', function () {",
+              "  pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+              "});",
+              "pm.test('status is success', function () {",
+              "  pm.expect(pm.response.json().status).to.eql('success');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "MPN – Sync",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "X-API-Key", "value": "{{apiKey}}" }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/sap/v1/mpns",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "sap", "v1", "mpns"]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"MPN_ETender\": {\n    \"MPNMaterialNumber\": \"MPN-PM-2001\",\n    \"InternalMaterialNo\": \"MAT-PM-1001\",\n    \"MaterialDescription\": \"Postman Test Bearing\",\n    \"MaterialType\": \"ROH\",\n    \"MaterialTypeDescription\": \"Raw Material\",\n    \"MaterialGroupType\": \"110\",\n    \"MaterialGroupDesc\": \"Raw Material\",\n    \"BaseUnitOfMeasure\": \"EA\",\n    \"ManufacturerPartsNo\": \"SKF-6205-2RS\"\n  }\n}",
+          "options": { "raw": { "language": "json" } }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 2xx', function () {",
+              "  pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+              "});",
+              "pm.test('status is success', function () {",
+              "  pm.expect(pm.response.json().status).to.eql('success');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Vendor – Sync",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "X-API-Key", "value": "{{apiKey}}" }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/sap/v1/vendors",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "sap", "v1", "vendors"]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"Vendor_Outbound\": {\n    \"VendorRole\": \"FL00\",\n    \"VendorAccountGroup\": \"ZSUP\",\n    \"CompanyCode\": \"1000\",\n    \"PurchaseOrganization\": \"1000\",\n    \"Items\": [\n      {\n        \"Email\": \"postman.vendor@example.com\",\n        \"CountryRegionKey\": \"IN\",\n        \"Name\": \"Postman Test Vendor\",\n        \"Name1\": \"PM Vendor\",\n        \"City\": \"Kolkata\",\n        \"PostCode\": \"700001\",\n        \"Region\": \"WB\",\n        \"SearchTerm\": \"PMVEND\",\n        \"Street\": \"10 Industrial Park Road\",\n        \"Language\": \"EN\",\n        \"ReconAccount\": \"0016000000\",\n        \"SortKey\": \"001\",\n        \"Currency\": \"INR\",\n        \"GRBasedInvoiceVerification\": \"X\",\n        \"SupplierSchemaGroup\": \"01\",\n        \"PaymentTerms\": \"Z030\",\n        \"ReturnSupplier\": \"\"\n      }\n    ]\n  }\n}",
+          "options": { "raw": { "language": "json" } }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 2xx', function () {",
+              "  pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+              "});",
+              "pm.test('status is success or partial', function () {",
+              "  pm.expect(['success', 'partial']).to.include(pm.response.json().status);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PR – Sync",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "X-API-Key", "value": "{{apiKey}}" }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/sap/v1/prs",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "sap", "v1", "prs"]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"PR_ETender\": {\n    \"PurchaseRequisition\": \"0010009101\",\n    \"DocumentType\": \"ZENG\",\n    \"DocumentDate\": \"20261109\",\n    \"PurchaseOrganization\": \"1000\",\n    \"PurchaseGroup\": \"190\",\n    \"Currency\": \"BDT\",\n    \"Items\": [\n      {\n        \"PurchaseRequisition\": \"0010009101\",\n        \"RequisitionItem\": \"0010\",\n        \"MaterialCode\": \"MAT-PM-1001\",\n        \"MaterialDescription\": \"Postman Test Bearing\",\n        \"PRQuantity\": \"6.000\",\n        \"BaseUnitOfMeasure\": \"EA\",\n        \"DeliveryDate\": \"2026-12-01\",\n        \"NetPrice\": \"25000.00\",\n        \"Per\": \"1\",\n        \"PlantCode\": \"1000\",\n        \"MaterialGroup\": \"IT\",\n        \"ItemText\": \"Postman test PR line.\"\n      }\n    ]\n  }\n}",
+          "options": { "raw": { "language": "json" } }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 2xx', function () {",
+              "  pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+              "});",
+              "pm.test('status is success', function () {",
+              "  pm.expect(pm.response.json().status).to.eql('success');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PO – Sync",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "X-API-Key", "value": "{{apiKey}}" }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/sap/v1/pos",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "sap", "v1", "pos"]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"PO_ETender\": {\n    \"PurchaseOrderNo\": \"4500009101\",\n    \"DocumentType\": \"NB\",\n    \"Vendor\": \"0000999001\",\n    \"DocumentDate\": \"20261109\",\n    \"PurchaseOrganization\": \"1000\",\n    \"PurchaseGroup\": \"190\",\n    \"CompanyCode\": \"1000\",\n    \"Currency\": \"BDT\",\n    \"PODocumentDate\": \"2026-11-10\",\n    \"Items\": [\n      {\n        \"PurchaseOrderNo\": \"4500009101\",\n        \"ItemNo\": \"00010\",\n        \"MaterialCode\": \"MAT-PM-1001\",\n        \"MaterialDescription\": \"Postman Test Bearing\",\n        \"POQuantity\": \"6.000\",\n        \"BaseUnitOfMeasure\": \"EA\",\n        \"DeliveryDate\": \"2026-12-01\",\n        \"NetPrice\": \"25000.00\",\n        \"Per\": \"1\",\n        \"OrderUnitOfMeasure\": \"EA\",\n        \"PlantCode\": \"1000\",\n        \"IsReturnGoods\": \"\",\n        \"ItemText\": \"Postman test PO line.\"\n      }\n    ]\n  }\n}",
+          "options": { "raw": { "language": "json" } }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 2xx', function () {",
+              "  pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+              "});",
+              "pm.test('status is success', function () {",
+              "  pm.expect(pm.response.json().status).to.eql('success');",
+              "});"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

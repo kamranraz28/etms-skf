@@ -12,7 +12,7 @@ import { PageSharedProps, VendorStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Head, router, usePage } from "@inertiajs/react";
 import { usePermissions } from "@/lib/permissions";
-import { Pencil, Plus, ShieldCheck, ShieldOff, Trash2, Building2, Users, Clock, Ban, Tag } from "lucide-react";
+import { Pencil, Plus, ShieldCheck, ShieldOff, Trash2, Building2, Users, Clock, Ban, Tag, Upload } from "lucide-react";
 import { useMemo, useState } from "react";
 
 export default function Vendors({ vendors, categories }: any) {
@@ -22,11 +22,11 @@ export default function Vendors({ vendors, categories }: any) {
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState<any>(null);
-  const [form, setForm] = useState({ name: "", email: "", phone: "", erp_code: "", notes: "", status: "pending" as VendorStatus, vendor_category_ids: [] as number[] });
+  const [form, setForm] = useState({ name: "", email: "", phone: "", erp_code: "", notes: "", status: "pending" as VendorStatus, vendor_category_ids: [] as number[], country: "", city: "", post_code: "", region: "", street: "", search_term: "", language: "EN", currency: "BDT" });
   const sa = useSweetAlert();
 
-  const openNew = () => { setEditing(null); setForm({ name:"",email:"",phone:"",erp_code:"",notes:"",status:"pending",vendor_category_ids:[] }); setOpen(true); };
-  const openEdit = (v: any) => { setEditing(v); setForm({ name:v.name,email:v.email,phone:v.phone??"",erp_code:v.erp_code??"",notes:v.notes??"",status:v.status,vendor_category_ids:v.categories?.map((c:any)=>c.id)??[] }); setOpen(true); };
+  const openNew = () => { setEditing(null); setForm({ name:"",email:"",phone:"",erp_code:"",notes:"",status:"pending",vendor_category_ids:[],country:"",city:"",post_code:"",region:"",street:"",search_term:"",language:"EN",currency:"BDT" }); setOpen(true); };
+  const openEdit = (v: any) => { setEditing(v); setForm({ name:v.name,email:v.email,phone:v.phone??"",erp_code:v.erp_code??"",notes:v.notes??"",status:v.status,vendor_category_ids:v.categories?.map((c:any)=>c.id)??[],country:v.country??"",city:v.city??"",post_code:v.post_code??"",region:v.region??"",street:v.street??"",search_term:v.search_term??"",language:v.language??"EN",currency:v.currency??"BDT" }); setOpen(true); };
 
   const save = async () => {
     if (saving) return;
@@ -67,6 +67,20 @@ export default function Vendors({ vendors, categories }: any) {
     router.delete(`/app/vendors/${v.id}`, { onSuccess: () => sa.alert("Vendor deleted", `"${v.name}" has been removed.`, "success") });
   };
 
+  const createInSap = async (v: any) => {
+    const ok = await sa.confirmAction("Create vendor in SAP?", `Send "${v.name}" to SAP? SAP will assign a vendor code.`, "Send to SAP");
+    if (!ok) return;
+    router.post(`/app/vendors/${v.id}/create-in-sap`, {}, {
+      preserveScroll: true,
+      onSuccess: (page: any) => {
+        const flash = page.props?.flash ?? {};
+        if (flash.success) sa.alert("SAP", flash.success, "success");
+        else if (flash.error) sa.alert("SAP error", flash.error, "error");
+      },
+      onError: (e) => sa.alert("Error", Object.values(e).join(", "), "error"),
+    });
+  };
+
   // Summary stats
   const stats = useMemo(() => ({
     total: vendors.length,
@@ -100,8 +114,13 @@ export default function Vendors({ vendors, categories }: any) {
     {
       key: "erp_code", label: "ERP Code", sortable: true,
       render: (r) => (
-        <span className={cn("font-mono text-xs px-2 py-0.5 rounded-md whitespace-nowrap", r.erp_code ? "bg-muted/50" : "bg-warning/8 text-warning")}>
-          {r.erp_code ?? "Not mapped"}
+        <span className="inline-flex items-center gap-1.5">
+          <span className={cn("font-mono text-xs px-2 py-0.5 rounded-md whitespace-nowrap", r.erp_code ? "bg-muted/50" : "bg-warning/8 text-warning")}>
+            {r.erp_code ?? "Not mapped"}
+          </span>
+          {r.source === "sap" && (
+            <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-success/10 text-success border border-success/20">SAP</span>
+          )}
         </span>
       ),
     },
@@ -114,6 +133,11 @@ export default function Vendors({ vendors, categories }: any) {
       exportable: false,
       render: (r: any) => (
         <div className="inline-flex items-center gap-1">
+          {r.source !== "sap" && (
+            <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); createInSap(r); }} className="h-7 w-7 p-0 hover:bg-info/10" title="Create in SAP">
+              <Upload className="h-3.5 w-3.5 text-info" />
+            </Button>
+          )}
           {r.status !== "active" && <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); setStatus(r, "active"); }} className="h-7 w-7 p-0 hover:bg-success/10" title="Activate"><ShieldCheck className="h-3.5 w-3.5 text-success" /></Button>}
           {r.status !== "blacklisted" && <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); setStatus(r, "blacklisted"); }} className="h-7 w-7 p-0 hover:bg-destructive/10" title="Blacklist"><ShieldOff className="h-3.5 w-3.5 text-destructive" /></Button>}
           <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); openEdit(r); }} className="h-7 w-7 p-0" title="Edit"><Pencil className="h-3.5 w-3.5" /></Button>
@@ -143,7 +167,7 @@ export default function Vendors({ vendors, categories }: any) {
                 <Plus className="h-4 w-4" /> New Vendor
               </Button>
             </DialogTrigger>
-            <DialogContent className="max-w-2xl">
+            <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
               <DialogHeader>
                 <DialogTitle className="flex items-center gap-2">
                   <Building2 className="h-4 w-4 text-primary" />
@@ -182,6 +206,46 @@ export default function Vendors({ vendors, categories }: any) {
                       <option value="blacklisted">Blacklisted</option>
                     </select>
                     {errors.status && <p className="text-xs text-destructive">{errors.status}</p>}
+                  </div>
+                </div>
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center gap-2 pb-2 border-b border-border/40">
+                    <Label className="text-xs font-bold uppercase tracking-wider text-foreground/80">SAP Address Details</Label>
+                    <span className="text-[10px] text-foreground/60">Required before sending this vendor to SAP</span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div className="space-y-1.5">
+                      <Label className="text-[10px] font-bold uppercase tracking-wider text-foreground/60">Country</Label>
+                      <Input maxLength={2} value={form.country} onChange={(e) => setForm({ ...form, country: e.target.value.toUpperCase() })} className="h-9 text-xs uppercase" placeholder="IN" />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label className="text-[10px] font-bold uppercase tracking-wider text-foreground/60">City</Label>
+                      <Input value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} className="h-9 text-xs" placeholder="Kolkata" />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label className="text-[10px] font-bold uppercase tracking-wider text-foreground/60">Post Code</Label>
+                      <Input value={form.post_code} onChange={(e) => setForm({ ...form, post_code: e.target.value })} className="h-9 text-xs" placeholder="700001" />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label className="text-[10px] font-bold uppercase tracking-wider text-foreground/60">Region</Label>
+                      <Input maxLength={3} value={form.region} onChange={(e) => setForm({ ...form, region: e.target.value.toUpperCase() })} className="h-9 text-xs uppercase" placeholder="WB" />
+                    </div>
+                    <div className="col-span-2 space-y-1.5">
+                      <Label className="text-[10px] font-bold uppercase tracking-wider text-foreground/60">Street</Label>
+                      <Input value={form.street} onChange={(e) => setForm({ ...form, street: e.target.value })} className="h-9 text-xs" placeholder="10 Industrial Park Road" />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label className="text-[10px] font-bold uppercase tracking-wider text-foreground/60">Search Term</Label>
+                      <Input maxLength={10} value={form.search_term} onChange={(e) => setForm({ ...form, search_term: e.target.value.toUpperCase() })} className="h-9 text-xs uppercase" placeholder="ABCIND" />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label className="text-[10px] font-bold uppercase tracking-wider text-foreground/60">Language</Label>
+                      <Input maxLength={2} value={form.language} onChange={(e) => setForm({ ...form, language: e.target.value.toUpperCase() })} className="h-9 text-xs uppercase" placeholder="EN" />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label className="text-[10px] font-bold uppercase tracking-wider text-foreground/60">Currency</Label>
+                      <Input maxLength={3} value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value.toUpperCase() })} className="h-9 text-xs uppercase" placeholder="BDT" />
+                    </div>
                   </div>
                 </div>
                 <div className="space-y-1.5">

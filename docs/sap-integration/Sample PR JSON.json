@@ -1,0 +1,26 @@
+{
+	"PR_ETender": {
+		"PurchaseRequisition": "",
+		"DocumentType": "",
+		"DocumentDate": "",
+		"PurchaseOrganization": "",
+		"PurchaseGroup": "",
+		"Currency": "",
+		"Items": [
+			{
+				"PurchaseRequisition": "",
+				"RequisitionItem": "",
+				"MaterialCode": "",
+				"MaterialDescription": "",
+				"PRQuantity": "",
+				"BaseUnitOfMeasure": "",
+				"DeliveryDate": "",
+				"NetPrice": "",
+				"Per": "",
+				"PlantCode": "",
+				"MaterialGroup": "",
+				"ItemText": ""
+			}
+		]
+	}
+}
