@@ -13,7 +13,7 @@ class CsItemSelection extends Model
     protected $fillable = ['cs_id', 'item_index', 'vendor_id', 'bid_id', 'unit_price', 'qty', 'selected'];
     protected $casts = ['selected' => 'boolean', 'unit_price' => 'decimal:2'];
 
-    public function vendor() { return $this->belongsTo(Vendor::class); }
+    public function vendor() { return $this->belongsTo(Vendor::class)->withTrashed(); }
     public function bid() { return $this->belongsTo(Bid::class); }
 
 }

@@ -1,0 +1,150 @@
+<?php
+
+namespace App\Services\ApiHub;
+
+use Illuminate\Support\Facades\Http;
+use RuntimeException;
+
+/**
+ * Client for the Transcom API Hub.
+ *
+ * ETMS authenticates as SENDER (e_tender) via GET /get_token, then posts the
+ * business payload to /push_data. The Hub forwards it to the configured
+ * receiver (skf_sap) using the apiName for the operation.
+ */
+class ApiHubClient
+{
+    /**
+     * Push one payload to SAP through the API Hub.
+     *
+     * @return array{
+     *   ok: bool,
+     *   http_status: int,
+     *   hub_status: ?string,
+     *   message: string,
+     *   receiver: mixed,
+     *   hub_response: array,
+     *   body: string,
+     *   duration_ms: int
+     * }
+     */
+    public function push(string $operation, array $payload): array
+    {
+        $token = $this->token();
+        $base = rtrim((string) config('services.apihub.base_url'), '/');
+        $url = $base . '/push_data';
+        $start = microtime(true);
+
+        try {
+            $response = Http::withToken($token)
+                ->acceptJson()
+                ->asJson()
+                ->timeout((int) config('services.apihub.timeout', 30))
+                ->withOptions(['verify' => (bool) config('services.apihub.verify_ssl', true)])
+                ->withHeaders([
+                    'sender' => (string) config('services.apihub.sender', 'e_tender'),
+                    'receiver' => (string) config('services.apihub.receiver', 'skf_sap'),
+                    'companyId' => (string) config('services.apihub.company_id', 'BLL'),
+                    'object' => (string) config('services.apihub.object', 'collection'),
+                    'apiName' => $this->apiName($operation),
+                ])
+                ->post($url, $payload);
+        } catch (\Throwable $e) {
+            throw new RuntimeException('Could not reach the API Hub: ' . $e->getMessage(), 0, $e);
+        }
+
+        $json = $response->json();
+        if (! is_array($json)) {
+            $json = [];
+        }
+
+        return [
+            'ok' => $this->isSuccessful($response->status(), $json),
+            'http_status' => $response->status(),
+            'hub_status' => $json['status'] ?? null,
+            'message' => (string) ($json['message'] ?? $response->body()),
+            'receiver' => $this->decodeReceiver($json['response'] ?? null),
+            'hub_response' => $json,
+            'body' => $response->body(),
+            'duration_ms' => (int) round((microtime(true) - $start) * 1000),
+        ];
+    }
+
+    /** Obtain a bearer token from the API Hub (Basic auth with the SENDER account). */
+    public function token(): string
+    {
+        $base = rtrim((string) config('services.apihub.base_url'), '/');
+        $url = $base . '/get_token';
+
+        try {
+            $response = Http::withBasicAuth(
+                (string) config('services.apihub.username'),
+                (string) config('services.apihub.password')
+            )
+                ->acceptJson()
+                ->timeout((int) config('services.apihub.timeout', 30))
+                ->withOptions(['verify' => (bool) config('services.apihub.verify_ssl', true)])
+                ->get($url);
+        } catch (\Throwable $e) {
+            throw new RuntimeException('Could not reach the API Hub token endpoint: ' . $e->getMessage(), 0, $e);
+        }
+
+        $token = $response->json('access_token');
+
+        if (! $response->successful() || ! is_string($token) || $token === '') {
+            throw new RuntimeException(
+                'API Hub authentication failed (HTTP ' . $response->status() . '): '
+                . mb_substr($response->body(), 0, 300)
+            );
+        }
+
+        return $token;
+    }
+
+    private function apiName(string $operation): string
+    {
+        $names = config('services.apihub.api_names.' . $operation);
+
+        if (! is_array($names) || $names === []) {
+            throw new RuntimeException('API Hub apiName is not configured for operation "' . $operation . '".');
+        }
+
+        $useDev = (bool) config('services.apihub.use_dev', false);
+
+        return $useDev ? (string) ($names[1] ?? $names[0]) : (string) $names[0];
+    }
+
+    private function isSuccessful(int $httpStatus, array $json): bool
+    {
+        if ($httpStatus < 200 || $httpStatus >= 300) {
+            return false;
+        }
+
+        if (isset($json['status'])) {
+            $status = strtolower((string) $json['status']);
+            if (! in_array($status, ['successful', 'success', 'ok'], true)) {
+                return false;
+            }
+        }
+
+        // The Hub reports "Data Saved into API Hub" / "Data Saved" when the
+        // receiver could not be reached or rejected the data.
+        if (isset($json['message']) && stripos((string) $json['message'], 'successfully') === false) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /** The Hub returns the receiver's reply as a JSON string; decode it when possible. */
+    private function decodeReceiver(mixed $response): mixed
+    {
+        if (is_string($response)) {
+            $decoded = json_decode($response, true);
+
+            return json_last_error() === JSON_ERROR_NONE ? $decoded : $response;
+        }
+
+        return $response;
+    }
+}

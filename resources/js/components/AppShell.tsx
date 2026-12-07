@@ -9,6 +9,7 @@ import {
     Database,
     ChevronDown,
     ChevronLeft,
+    ClipboardCheck,
     ClipboardList,
     FileStack,
     FileText,
@@ -54,6 +55,7 @@ const NAV: NavItem[] = [
   { href: "/app/claims", label: "Claims", icon: <Receipt className="h-4 w-4" />, permission: "claims.view", group: "procurement" },
   // Master Data
   { href: "/app/vendors", label: "Vendors", icon: <Building2 className="h-4 w-4" />, permission: "vendors.view", group: "masterdata" },
+  { href: "/app/vendor-approvals", label: "Vendor Approvals", icon: <ClipboardCheck className="h-4 w-4" />, permission: "vendors.approve", group: "masterdata" },
   { href: "/app/vendor-categories", label: "Vendor Categories", icon: <Tag className="h-4 w-4" />, permission: "vendor_categories.view", group: "masterdata" },
   { href: "/app/materials", label: "Materials & MPN", icon: <Database className="h-4 w-4" />, permission: "materials.view", group: "masterdata" },
   // Vendor Portal

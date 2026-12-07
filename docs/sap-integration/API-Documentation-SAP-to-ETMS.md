@@ -1,0 +1,408 @@
+# SAP / ERP → ETMS API Documentation
+
+**Version:** 1.3  
+**Date:** 10 November 2026  
+**Direction:** SAP / ERP → ETMS (ETMS receives these calls)  
+**Scope:** Material Master, MPN, Vendor, Purchase Requisition, Purchase Order
+
+---
+
+## 1. Base URL
+
+| Environment | Base URL |
+|---|---|
+| Production | `https://tender.skfsc.com` |
+| Local / UAT | `http://127.0.0.1:8000` |
+
+All endpoint paths in this document are relative to the base URL.
+
+---
+
+## 2. Authentication and headers
+
+Every request must include the following headers:
+
+| Header | Value | Required |
+|---|---|---|
+| `Content-Type` | `application/json` | Yes |
+| `X-API-Key` | `<shared secret>` | Yes |
+| `Accept` | `application/json` | Recommended |
+
+The shared secret is issued separately. Do not commit it to source control or
+share it publicly; rotate it if it is exposed.
+
+An optional IP allowlist can be enabled on the ETMS side.
+
+---
+
+## 3. Response envelope
+
+### Success
+
+```json
+{
+  "status": "success",
+  "message": "Record created",
+  "data": { }
+}
+```
+
+### Error
+
+```json
+{
+  "status": "error",
+  "message": "Validation failed",
+  "errors": {
+    "FieldName": ["Error detail"]
+  }
+}
+```
+
+> Vendor sync may return `status: "partial"` when some vendor items were stored
+> and others failed; per-item errors are listed under `errors`.
+
+---
+
+## 4. Endpoint summary
+
+| # | API | Method | Endpoint | Operation |
+|---|---|---|---|---|
+| 1 | Material Master – Create | `POST` | `/api/sap/v1/material-master` | Create + Update (full upsert) |
+| 2 | Material Master – Change | `POST` | `/api/sap/v1/material-master/change` | Partial update |
+| 3 | MPN – Sync | `POST` | `/api/sap/v1/mpns` | Create + Update |
+| 4 | Vendor – Sync | `POST` | `/api/sap/v1/vendors` | Create + Update (batch) |
+| 5 | Purchase Requisition – Sync | `POST` | `/api/sap/v1/prs` | Create + Update |
+| 6 | Purchase Order – Sync | `POST` | `/api/sap/v1/pos` | Create + Update |
+
+### 4.1 Create and update in the same API
+
+These endpoints are **upserts** — the same URL handles both create and update:
+
+| API | Matched by | New record | Existing record |
+|---|---|---|---|
+| Material Master – Create | `MaterialNumber` | `201 Created` | `200 OK` (record updated) |
+| MPN – Sync | `MPNMaterialNumber` | `201 Created` | `200 OK` (record updated) |
+| Vendor – Sync | SAP vendor code, then `Email` | `200 OK` (`created` count) | `200 OK` (`updated` count) |
+| PR – Sync | `PurchaseRequisition` | `201 Created` | `200 OK` (record updated) |
+| PO – Sync | `PurchaseOrderNo` | `201 Created` | `200 OK` (record updated) |
+| Material Master – Change | `MaterialNumber` | `201 Created` (if not found) | `200 OK` (partial update) |
+
+> Sending the same document again does **not** create a duplicate; it updates the
+> existing record.
+
+---
+
+## 5. API details
+
+### 5.1 Material Master – Create
+
+**Endpoint**
+
+```
+POST /api/sap/v1/material-master
+```
+
+**Payload**
+
+```json
+{
+  "material_master_ETender": {
+    "MaterialNumber": "MAT-100001",
+    "LanguageKey": "EN",
+    "MaterialDescription": "Bearing Assembly 6205",
+    "IndustrySector": "P",
+    "MaterialType": "ROH",
+    "MaterialTypeDesc": "Raw Material",
+    "MaterialGroupType": "110",
+    "MaterialGroupDesc": "Raw Material",
+    "ExternalMaterialGroupType": "EXT01",
+    "ExternalMaterialGroupDesc": "External Group",
+    "BaseUnitOfMeasure": "EA",
+    "OldMaterialNumberMarketingID": "OLD-100001",
+    "DivisionID": "01",
+    "DivisionDesc": "Division One",
+    "ProductHierarchy": "PH-001",
+    "GeneralItemCategoryGroupID": "NORM",
+    "GeneralItemCategoryGroupDesc": "Normal",
+    "GrossWeight": "12.500",
+    "NetWeight": "11.000",
+    "UnitOfWeight": "KG",
+    "Volume": "2.500",
+    "VolumeUnit": "L",
+    "SizeDimensionsQuantityDescription": "100x50x25 mm",
+    "UnitForLengthWidthHeight": "MM",
+    "PackagingMaterialType": "CRT",
+    "Items": [
+      {
+        "Plant": "1000",
+        "UnitOfIssue": "EA",
+        "BatchManagementReqIndicator": "X",
+        "ProfitCenter": "PC100",
+        "PurchasingGroup": "110",
+        "StorageLocation": "0001",
+        "ValuationArea": "1000",
+        "ValuationClass": "3000",
+        "PriceControlIndicator": "V",
+        "MovingAveragePrice": "25.500",
+        "StandardPrice": "",
+        "PriceUnit": "1",
+        "SalesOrganization": "1000",
+        "DistributionChannel": "10",
+        "SalesUnit": "EA"
+      }
+    ]
+  }
+}
+```
+
+**Create / Update:** this endpoint handles both. It matches on `MaterialNumber` — a new material returns `201 Created`; an existing one is fully updated and returns `200 OK`.
+
+---
+
+### 5.2 Material Master – Change
+
+**Endpoint**
+
+```
+POST /api/sap/v1/material-master/change
+```
+
+**Payload** — send `MaterialNumber` plus only the fields that changed:
+
+```json
+{
+  "material_master_ETender": {
+    "MaterialNumber": "MAT-100001",
+    "MaterialDescription": "Bearing Assembly 6205 (Revised)",
+    "BaseUnitOfMeasure": "EA"
+  }
+}
+```
+
+**Update (partial):** matches on `MaterialNumber` and updates only the supplied fields (`200 OK`). If the material does not exist yet, it is created (`201 Created`).
+
+---
+
+### 5.3 MPN – Sync
+
+**Endpoint**
+
+```
+POST /api/sap/v1/mpns
+```
+
+**Payload**
+
+```json
+{
+  "MPN_ETender": {
+    "MPNMaterialNumber": "MPN-200001",
+    "InternalMaterialNo": "MAT-100001",
+    "MaterialDescription": "Bearing Assembly 6205",
+    "MaterialType": "ROH",
+    "MaterialTypeDescription": "Raw Material",
+    "MaterialGroupType": "110",
+    "MaterialGroupDesc": "Raw Material",
+    "BaseUnitOfMeasure": "EA",
+    "ManufacturerPartsNo": "SKF-6205-2RS"
+  }
+}
+```
+
+**Create / Update:** matches on `MPNMaterialNumber` — `201 Created` for a new mapping, `200 OK` when it already exists and is updated.
+
+---
+
+### 5.4 Vendor – Sync
+
+**Endpoint**
+
+```
+POST /api/sap/v1/vendors
+```
+
+**Payload** — `Items` may contain one or more vendors:
+
+```json
+{
+  "Vendor_Outbound": {
+    "VendorRole": "FL00",
+    "VendorAccountGroup": "ZSUP",
+    "CompanyCode": "1000",
+    "PurchaseOrganization": "1000",
+    "Items": [
+      {
+        "Email": "vendor@example.com",
+        "CountryRegionKey": "IN",
+        "Name": "ABC Industrial Supplies Pvt Ltd",
+        "Name1": "ABC Supplies",
+        "City": "Kolkata",
+        "PostCode": "700001",
+        "Region": "WB",
+        "SearchTerm": "ABCIND",
+        "Street": "10 Industrial Park Road",
+        "Language": "EN",
+        "ReconAccount": "0016000000",
+        "SortKey": "001",
+        "Currency": "INR",
+        "GRBasedInvoiceVerification": "X",
+        "SupplierSchemaGroup": "01",
+        "PaymentTerms": "Z030",
+        "ReturnSupplier": ""
+      }
+    ]
+  }
+}
+```
+
+**Create / Update (batch):** each item is matched by SAP vendor code, then `Email`. New vendors are created and existing ones are updated; the response reports `created` and `updated` counts. Always `200 OK`.
+
+> Add `LIFNR` (or `SupplierCode` / `Vendor`) to an item when the SAP vendor
+> code is known; otherwise vendors are matched by `Email`.
+
+---
+
+### 5.5 Purchase Requisition – Sync
+
+**Endpoint**
+
+```
+POST /api/sap/v1/prs
+```
+
+**Payload**
+
+```json
+{
+  "PR_ETender": {
+    "PurchaseRequisition": "0010001234",
+    "DocumentType": "ZENG",
+    "DocumentDate": "20261102",
+    "PurchaseOrganization": "1000",
+    "PurchaseGroup": "190",
+    "Currency": "BDT",
+    "Items": [
+      {
+        "PurchaseRequisition": "0010001234",
+        "RequisitionItem": "0010",
+        "MaterialCode": "MAT-100001",
+        "MaterialDescription": "Bearing Assembly 6205",
+        "PRQuantity": "100.000",
+        "BaseUnitOfMeasure": "EA",
+        "DeliveryDate": "2026-12-01",
+        "NetPrice": "2500.50",
+        "Per": "1",
+        "PlantCode": "1000",
+        "MaterialGroup": "110",
+        "ItemText": "Supply as per technical specification."
+      }
+    ]
+  }
+}
+```
+
+**Create / Update:** matches on `PurchaseRequisition` — `201 Created` for a new PR, `200 OK` when an existing PR is updated.
+
+> Once a PR item has been used in a tender or comparative statement, a re-send
+> updates the header but keeps the existing items (a warning is returned).
+
+---
+
+### 5.6 Purchase Order – Sync
+
+**Endpoint**
+
+```
+POST /api/sap/v1/pos
+```
+
+**Payload**
+
+```json
+{
+  "PO_ETender": {
+    "PurchaseOrderNo": "4500001234",
+    "DocumentType": "NB",
+    "Vendor": "0000123456",
+    "DocumentDate": "20261105",
+    "PurchaseOrganization": "1000",
+    "PurchaseGroup": "190",
+    "CompanyCode": "1000",
+    "Currency": "BDT",
+    "PODocumentDate": "2026-11-06",
+    "Items": [
+      {
+        "PurchaseOrderNo": "4500001234",
+        "ItemNo": "00010",
+        "MaterialCode": "MAT-100001",
+        "MaterialDescription": "Bearing Assembly 6205",
+        "POQuantity": "100.000",
+        "BaseUnitOfMeasure": "EA",
+        "DeliveryDate": "2026-12-01",
+        "NetPrice": "2500.50",
+        "Per": "1",
+        "OrderUnitOfMeasure": "EA",
+        "PlantCode": "1000",
+        "IsReturnGoods": "",
+        "ItemText": "Supply as per technical specification."
+      }
+    ]
+  }
+}
+```
+
+**Create / Update:** matches on `PurchaseOrderNo` — `201 Created` for a new PO, `200 OK` when an existing PO is updated.
+
+---
+
+## 6. HTTP status codes
+
+| Code | Meaning |
+|---|---|
+| `200 OK` | Record already existed and was updated |
+| `201 Created` | New record created |
+| `401 Unauthorized` | `X-API-Key` missing or invalid |
+| `403 Forbidden` | Caller IP is not in the allowed list (if enabled) |
+| `422 Unprocessable Entity` | Validation failed — see `errors` |
+| `429 Too Many Requests` | Rate limit exceeded |
+| `500 Internal Server Error` | Unexpected server error — contact ETMS support |
+| `503 Service Unavailable` | Integration is not configured on ETMS |
+
+---
+
+## 7. Behaviour notes
+
+- **Idempotent upserts** — re-sending the same document updates it instead of
+  creating a duplicate.
+  - Material: `MaterialNumber`
+  - MPN: `MPNMaterialNumber`
+  - Vendor: SAP vendor code, then `Email`
+  - PR: `PurchaseRequisition`
+  - PO: `PurchaseOrderNo`
+- **Vendors** received from SAP are created with status `active` and without a
+  login account; ETMS staff can invite them later.
+- **Rate limit** — inbound endpoints are limited to **600 requests per minute
+  per IP**.
+- **Audit** — every request and response is recorded in the ETMS Integration Log.
+
+---
+
+## 8. Example request (headers only)
+
+```bash
+curl -X POST "https://tender.skfsc.com/api/sap/v1/material-master" \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: <shared secret>" \
+  -H "Accept: application/json" \
+  --data-binary @material-master.json
+```
+
+Replace `material-master.json` with the payload file for the relevant API.
+
+---
+
+## 9. Support
+
+For connectivity issues, credential rotation, IP allowlisting or unexpected
+`5xx` responses, contact the ETMS integration administrator.

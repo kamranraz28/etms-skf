@@ -8,7 +8,7 @@ class WorkflowType extends Model
 {
     use HasFactory;
 
-    protected $fillable = ['name', 'description'];
+    protected $fillable = ['name', 'description', 'module'];
 
     public function steps() { return $this->hasMany(WorkflowStep::class)->orderBy('step_order'); }
     public function csList() { return $this->hasMany(Cs::class, 'workflow_type_id'); }

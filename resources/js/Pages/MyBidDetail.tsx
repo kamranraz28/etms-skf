@@ -7,9 +7,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useSweetAlert } from "@/components/ui/extended/SweetAlert";
-import { ArrowLeft, CheckCircle2, XCircle, Handshake, Send, FileText } from "lucide-react";
+import { amountInWords } from "@/lib/numberToWords";
+import { ArrowLeft, CheckCircle2, XCircle, Handshake, Send, FileText, Paperclip, Download, ExternalLink } from "lucide-react";
 
-export default function MyBidDetail({ bid }: any) {
+export default function MyBidDetail({ bid, attachments = [] }: any) {
   const sa = useSweetAlert();
   const [counterPrices, setCounterPrices] = useState<Record<number, string>>({});
   const [comments, setComments] = useState<Record<number, string>>({});
@@ -91,6 +92,13 @@ export default function MyBidDetail({ bid }: any) {
     counter: { text: "Counter offer sent", cls: "bg-info/10 text-info" },
   };
 
+  const fileSizeLabel = (bytes: number | null | undefined) => {
+    if (!bytes) return "—";
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  };
+
   return (
     <AppShell>
       <Head title={`Bid · ${bid.tender?.tender_number ?? ""}`} />
@@ -134,10 +142,51 @@ export default function MyBidDetail({ bid }: any) {
                     <td colSpan={3} className="text-right px-4 py-3 text-sm text-foreground">Total bid value</td>
                     <td className="text-right font-mono px-4 py-3">{Number(bidsTotal).toLocaleString()} {bid.currency ?? "BDT"}</td>
                   </tr>
+                  <tr className="bg-muted/20">
+                    <td colSpan={4} className="px-4 py-2 text-[10px] text-foreground/70 italic leading-relaxed">
+                      In words: {amountInWords(Number(bidsTotal), bid.currency ?? "BDT")}
+                    </td>
+                  </tr>
                 </tfoot>
               </table>
             </div>
           </div>
+
+          {attachments.length > 0 && (
+            <div className="panel overflow-hidden">
+              <div className="panel-header bg-gradient-to-r from-card to-muted/20">
+                <div className="panel-title"><Paperclip className="h-4.5 w-4.5 text-primary" /> Submitted documents ({attachments.length})</div>
+              </div>
+              <ul className="divide-y divide-border/30">
+                {attachments.map((a: any) => (
+                  <li key={a.id} className="px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <FileText className="h-4 w-4 text-primary shrink-0" />
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold text-foreground truncate">{a.name}</div>
+                        <div className="text-[10px] text-foreground/60">
+                          {fileSizeLabel(a.file_size)}
+                          {a.created_at ? ` · ${new Date(a.created_at).toLocaleString()}` : ""}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
+                      <a href={a.url} target="_blank" rel="noreferrer">
+                        <Button size="sm" variant="outline" className="h-8 text-xs gap-1.5">
+                          <ExternalLink className="h-3.5 w-3.5" /> Preview
+                        </Button>
+                      </a>
+                      <a href={a.download_url}>
+                        <Button size="sm" variant="outline" className="h-8 text-xs gap-1.5">
+                          <Download className="h-3.5 w-3.5" /> Download
+                        </Button>
+                      </a>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           <div className="panel overflow-hidden">
             <div className="panel-header bg-gradient-to-r from-card to-muted/20">

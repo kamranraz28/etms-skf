@@ -14,10 +14,12 @@ class Tender extends Model
     protected $casts = ['deadline' => 'datetime', 'vat_percent' => 'decimal:2', 'tax_percent' => 'decimal:2', 'vat_inclusive' => 'boolean'];
 
     public function pr() { return $this->belongsTo(Pr::class); }
-    public function vendors() { return $this->belongsToMany(Vendor::class, 'tender_vendors'); }
+    public function vendors() { return $this->belongsToMany(Vendor::class, 'tender_vendors')->withTrashed(); }
     public function bids() { return $this->hasMany(Bid::class); }
     public function cs() { return $this->hasOne(Cs::class); }
     public function itemCategories() { return $this->hasMany(TenderItemCategory::class); }
+    public function auditLogs() { return $this->hasMany(TenderAuditLog::class); }
+    public function attachments() { return $this->hasMany(TenderAttachment::class); }
 
     public function itemCategoryIds(): array
     {

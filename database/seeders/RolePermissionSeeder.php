@@ -33,6 +33,7 @@ class RolePermissionSeeder extends Seeder
         'claims.view_all' => ['See all claims + filters', 'Staff'],
         'claims.history' => ['View claims history', 'Staff'],
         'materials.view' => ['View material master & MPN data', 'Staff'],
+        'vendors.approve' => ['Approve vendor requests', 'Staff'],
         // Administration
         'users.manage' => ['Manage users', 'Administration'],
         'roles.manage' => ['Manage roles & permissions', 'Administration'],
@@ -67,6 +68,7 @@ class RolePermissionSeeder extends Seeder
         $staffView = [
             'vendors.view', 'vendor_categories.view', 'prs.view', 'pos.view',
             'tenders.view', 'cs.view', 'claims.view', 'materials.view', 'integrations.view',
+            'vendors.approve',
         ];
         $staffManage = [
             'prs.manage', 'pos.manage', 'tenders.manage',

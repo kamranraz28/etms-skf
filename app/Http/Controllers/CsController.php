@@ -2,14 +2,20 @@
 namespace App\Http\Controllers;
 
 use App\Events\CsApprovedByApprover;
+use App\Models\BidAttachment;
+use App\Models\BidPriceNegotiation;
 use App\Models\Cs;
 use App\Models\CsApproval;
 use App\Models\CsItemSelection;
 use App\Models\Tender;
+use App\Models\TenderAttachment;
 use App\Models\WorkflowType;
 use App\Models\WorkflowStep;
 use App\Services\ErpSyncService;
 use App\Models\CsTenderLog;
+use App\Models\Po;
+use App\Models\Vendor;
+use App\Support\AttachmentStream;
 use App\Support\CsAudit;
 use App\Support\DeviceInfo;
 use Illuminate\Http\Request;
@@ -27,13 +33,224 @@ class CsController extends Controller {
         session_write_close();
         $cs->load(['tender.pr', 'workflowType', 'currentStep', 'tenderLogs.newTender', 'tenderLogs.actor', 'creator:id,full_name', 'auditLogs.actor:id,full_name']);
         $items = $cs->items()->with('vendor:id,name,erp_code,email', 'bid:id,currency,price_includes_tax')->orderBy('rank')->get();
-        $selections = $cs->selections()->with('vendor:id,name,erp_code')->get();
+        $selections = $cs->selections()->with('vendor:id,name,erp_code', 'bid:id,currency')->get();
+        $negotiations = BidPriceNegotiation::where('tender_id', $cs->tender_id)
+            ->orderBy('created_at')
+            ->get(['id', 'bid_id', 'vendor_id', 'item_name', 'item_index', 'old_price', 'offered_price', 'counter_price', 'status']);
         $approvals = $cs->approvals()->with('workflowStep', 'actor:id,full_name')->orderBy('acted_at')->get();
         $erpLogs = $cs->erpLogs()->orderByDesc('synced_at')->get();
         $prItems = $cs->tender->pr->items ?? [];
-        $workflowTypes = WorkflowType::with('steps')->orderBy('name')->get();
+        $workflowTypes = WorkflowType::where('module', 'cs')->with('steps')->orderBy('name')->get();
         $sapRfqs = $cs->sapRfqs()->get();
-        return Inertia::render('CS/Show', compact('cs', 'items', 'selections', 'approvals', 'erpLogs', 'prItems', 'workflowTypes', 'sapRfqs'));
+        $tenderAttachments = $cs->tender->attachments()->with('uploader:id,full_name')->orderByDesc('created_at')->get()
+            ->map(fn ($a) => [
+                'id' => $a->id,
+                'source' => 'tender',
+                'name' => $a->original_name,
+                'mime_type' => $a->mime_type,
+                'file_size' => $a->file_size,
+                'uploaded_by' => $a->uploader?->full_name,
+                'vendor' => null,
+                'vendor_erp' => null,
+                'submitted_at' => null,
+                'created_at' => $a->created_at?->toIso8601String(),
+                'url' => route('app.cs.attachments.tender', ['cs' => $cs->id, 'attachment' => $a->id]),
+                'download_url' => route('app.cs.attachments.tender', ['cs' => $cs->id, 'attachment' => $a->id, 'download' => 1]),
+            ]);
+        $bidAttachments = BidAttachment::whereIn('bid_id', $cs->tender->bids()->select('id'))
+            ->with(['bid:id,vendor_id,submitted_at', 'bid.vendor:id,name,erp_code'])
+            ->orderBy('id')->get()
+            ->map(fn ($a) => [
+                'id' => $a->id,
+                'source' => 'bid',
+                'name' => $a->original_name,
+                'mime_type' => $a->mime_type,
+                'file_size' => $a->file_size,
+                'uploaded_by' => null,
+                'vendor' => $a->bid?->vendor?->name,
+                'vendor_erp' => $a->bid?->vendor?->erp_code,
+                'submitted_at' => $a->bid?->submitted_at?->toIso8601String(),
+                'created_at' => $a->created_at?->toIso8601String(),
+                'url' => route('app.cs.attachments.bid', ['cs' => $cs->id, 'attachment' => $a->id]),
+                'download_url' => route('app.cs.attachments.bid', ['cs' => $cs->id, 'attachment' => $a->id, 'download' => 1]),
+            ]);
+        $attachments = $tenderAttachments->concat($bidAttachments)->values();
+        return Inertia::render('CS/Show', compact('cs', 'items', 'selections', 'approvals', 'erpLogs', 'prItems', 'workflowTypes', 'sapRfqs', 'attachments', 'negotiations'));
+    }
+
+    public function tenderAttachment(Request $r, Cs $cs, TenderAttachment $attachment) {
+        abort_unless($cs->tender_id === $attachment->tender_id, 404);
+        abort_if($cs->tender?->status === 'open', 403, 'Attachments are sealed until the tender is closed.');
+        return AttachmentStream::response($r, $attachment->stored_path, $attachment->original_name);
+    }
+
+    public function bidAttachment(Request $r, Cs $cs, BidAttachment $attachment) {
+        $bid = $attachment->bid;
+        abort_unless($bid && $bid->tender_id === $cs->tender_id, 404);
+        abort_if($cs->tender?->status === 'open', 403, 'Attachments are sealed until the tender is closed.');
+        return AttachmentStream::response($r, $attachment->stored_path, $attachment->original_name);
+    }
+
+    public function updateRemarks(Request $r, Cs $cs) {
+        if ($cs->status !== 'draft') {
+            return back()->with('error', 'Remarks can only be edited while the CS is in draft.');
+        }
+
+        $data = $r->validate([
+            'remarks' => 'nullable|string|max:5000',
+        ]);
+
+        $old = $cs->remarks;
+        $new = $data['remarks'] ?? null;
+        $cs->update(['remarks' => $new]);
+
+        if ($old !== $new) {
+            CsAudit::log($cs, 'remarks_updated', $new ? 'CS remarks updated' : 'CS remarks cleared', $r, [
+                'old' => $old,
+                'new' => $new,
+            ]);
+        }
+
+        return back()->with('success', 'Remarks saved.');
+    }
+
+    /**
+     * Item-wise previous purchase prices from the latest matching PO line,
+     * compared with the current lowest bid and awarded price.
+     */
+    public function previousPrices(Cs $cs) {
+        $cs->loadMissing('tender.pr');
+        $prItems = $cs->tender->pr->items ?? [];
+
+        // Newest POs first; first matching line wins.
+        $pos = Po::whereNotNull('po_date')
+            ->orderByDesc('po_date')
+            ->orderByDesc('id')
+            ->get(['id', 'po_number', 'po_date', 'vendor_erp_code', 'currency', 'items']);
+
+        $byMaterial = [];
+        $byName = [];
+        $normalize = fn ($value) => mb_strtolower(trim((string) $value));
+        foreach ($pos as $po) {
+            foreach ($po->items ?? [] as $line) {
+                $material = trim((string) ($line['material_code'] ?? ''));
+                $name = $normalize($line['name'] ?? '');
+                $entry = [
+                    'unit_price' => (float) ($line['unit_price'] ?? 0),
+                    'currency' => $line['currency'] ?? $po->currency ?? 'BDT',
+                    'unit' => $line['unit'] ?? ($line['order_uom'] ?? null),
+                    'qty' => $line['qty'] ?? null,
+                    'po_number' => $po->po_number,
+                    'po_date' => $po->po_date?->toDateString(),
+                    'vendor_erp_code' => $po->vendor_erp_code,
+                ];
+                if ($material !== '' && ! isset($byMaterial[$material])) {
+                    $byMaterial[$material] = $entry;
+                }
+                if ($name !== '' && ! isset($byName[$name])) {
+                    $byName[$name] = $entry;
+                }
+            }
+        }
+
+        $vendorNames = Vendor::withTrashed()
+            ->whereIn('erp_code', $pos->pluck('vendor_erp_code')->filter()->unique()->values())
+            ->pluck('name', 'erp_code');
+
+        $selections = $cs->selections()
+            ->with(['vendor:id,name,erp_code', 'bid:id,currency'])
+            ->get()
+            ->groupBy('item_index');
+
+        $rows = [];
+        $summary = [
+            'total' => count($prItems),
+            'matched' => 0,
+            'comparable' => 0,
+            'increased' => 0,
+            'decreased' => 0,
+            'same' => 0,
+        ];
+
+        foreach ($prItems as $idx => $item) {
+            $material = trim((string) ($item['material_code'] ?? ''));
+            $name = $normalize($item['name'] ?? '');
+            $previous = $byMaterial[$material] ?? ($byName[$name] ?? null);
+
+            $itemSelections = $selections->get($idx, collect());
+            $lowest = $itemSelections->sortBy(fn ($s) => (float) $s->unit_price)->first();
+            $awarded = $itemSelections->where('selected', true)->sortBy(fn ($s) => (float) $s->unit_price);
+
+            $current = $lowest ? [
+                'unit_price' => (float) $lowest->unit_price,
+                'currency' => $lowest->bid->currency ?? 'BDT',
+                'vendor' => $lowest->vendor->name ?? null,
+                'vendor_erp_code' => $lowest->vendor->erp_code ?? null,
+            ] : null;
+
+            $awardedOut = null;
+            if ($awarded->isNotEmpty()) {
+                $first = $awarded->first();
+                $awardedOut = [
+                    'unit_price' => (float) $first->unit_price,
+                    'currency' => $first->bid->currency ?? 'BDT',
+                    'vendor' => $first->vendor->name ?? null,
+                    'vendor_erp_code' => $first->vendor->erp_code ?? null,
+                    'count' => $awarded->count(),
+                ];
+            }
+
+            $previousOut = null;
+            $difference = null;
+            $comparable = false;
+            $reason = null;
+
+            if ($previous) {
+                $summary['matched']++;
+                $previousOut = $previous + [
+                    'vendor' => $vendorNames[$previous['vendor_erp_code']] ?? $previous['vendor_erp_code'],
+                ];
+
+                if ($current) {
+                    $sameCurrency = strtoupper((string) $previous['currency']) === strtoupper((string) $current['currency']);
+                    $previousUnit = $previous['unit'];
+                    $currentUnit = $item['unit'] ?? null;
+                    $sameUnit = $previousUnit === null || $currentUnit === null
+                        || mb_strtolower((string) $previousUnit) === mb_strtolower((string) $currentUnit);
+
+                    if ($sameCurrency && $sameUnit && $previous['unit_price'] > 0) {
+                        $comparable = true;
+                        $difference = round((($current['unit_price'] - $previous['unit_price']) / $previous['unit_price']) * 100, 2);
+                        $summary['comparable']++;
+                        if ($difference > 0.01) {
+                            $summary['increased']++;
+                        } elseif ($difference < -0.01) {
+                            $summary['decreased']++;
+                        } else {
+                            $summary['same']++;
+                        }
+                    } else {
+                        $reason = ! $sameCurrency ? 'Currency differs from the previous PO' : 'Unit differs from the previous PO';
+                    }
+                }
+            }
+
+            $rows[] = [
+                'item_index' => $idx,
+                'name' => $item['name'] ?? 'Item ' . ($idx + 1),
+                'material_code' => $item['material_code'] ?? null,
+                'qty' => $item['qty'] ?? null,
+                'unit' => $item['unit'] ?? null,
+                'previous' => $previousOut,
+                'current_lowest' => $current,
+                'awarded' => $awardedOut,
+                'difference_percent' => $difference,
+                'comparable' => $comparable,
+                'not_comparable_reason' => $reason,
+            ];
+        }
+
+        return response()->json(['items' => $rows, 'summary' => $summary]);
     }
 
     public function award(Request $r, Cs $cs) {

@@ -6,6 +6,7 @@ use App\Models\Cs;
 use App\Models\Material;
 use App\Models\SapRfq;
 use App\Models\Vendor;
+use App\Services\ApiHub\ApiHubClient;
 use App\Support\IntegrationLogger;
 use Illuminate\Http\Request;
 use RuntimeException;
@@ -19,7 +20,7 @@ use RuntimeException;
  */
 class RfqOutboundService
 {
-    public function __construct(private SapClient $client) {}
+    public function __construct(private ApiHubClient $client) {}
 
     public function create(Cs $cs, Vendor $vendor, ?Request $request = null): array
     {
@@ -116,25 +117,24 @@ class RfqOutboundService
                 ? $this->createPayload($cs, $vendor, $pr, $currency, $sync->etender_reference, $items)
                 : $this->maintainPayload($cs, $vendor, $pr, $currency, $sync, $items);
 
-            $path = $action === 'create'
-                ? (string) config('services.sap.rfq_create_path', 'rfq/create')
-                : (string) config('services.sap.rfq_maintain_path', 'rfq/maintain');
-
-            $result = $this->client->post($path, $payload);
+            $result = $this->client->push(
+                $action === 'create' ? 'rfq_create' : 'rfq_maintain',
+                $payload
+            );
         } catch (\Throwable $e) {
             $this->markFailed($sync, $action, null, $e->getMessage());
             $this->log($request, $action, $sync, $payload, null, false, $e->getMessage());
             throw $e;
         }
 
-        $ok = $result['status'] >= 200 && $result['status'] < 300;
-        $rfqNumber = $ok ? $this->extractRfqNumber($result['json']) : null;
-        $error = $ok ? null : $this->extractMessage($result['json'], $result['body']);
+        $ok = (bool) $result['ok'];
+        $rfqNumber = $ok ? $this->extractRfqNumber($result['receiver']) : null;
+        $error = $ok ? null : $this->hubError($result);
 
         $sync->fill([
             'status' => $ok ? 'sent' : ($action === 'create' ? 'failed' : 'sent'),
             'last_action' => $action,
-            'last_http_status' => $result['status'],
+            'last_http_status' => $result['http_status'],
             'last_error' => $error,
             'last_synced_at' => now(),
         ]);
@@ -147,13 +147,13 @@ class RfqOutboundService
 
         if (! $ok) {
             throw new RuntimeException(
-                'SAP rejected the RFQ (HTTP ' . $result['status'] . '): ' . mb_substr((string) $error, 0, 500)
+                'API Hub rejected the RFQ (HTTP ' . $result['http_status'] . '): ' . mb_substr((string) $error, 0, 500)
             );
         }
 
         return [
             'rfq_number' => $sync->sap_rfq_number,
-            'status' => $result['status'],
+            'status' => $result['http_status'],
             'items' => count($items),
             'response' => $result,
         ];
@@ -270,17 +270,27 @@ class RfqOutboundService
             'operation' => 'rfq.' . $action,
             'external_ref' => $sync->etender_reference,
             'status' => $ok ? 'success' : 'failed',
-            'http_status' => $result['status'] ?? null,
+            'http_status' => $result['http_status'] ?? null,
             'request_payload' => $payload,
-            'response_payload' => $result['json'] ?? ($result ? ['raw' => $result['body']] : null),
+            'response_payload' => $result ? [
+                'hub' => $result['hub_response'] ?? null,
+                'receiver' => $result['receiver'] ?? null,
+            ] : null,
             'error_message' => $error,
             'duration_ms' => $result['duration_ms'] ?? null,
         ]);
     }
 
-    /** Look for the RFQ document number in a range of plausible response shapes. */
-    private function extractRfqNumber(?array $json): ?string
+    /** Look for the RFQ document number in the receiver's response. */
+    private function extractRfqNumber(mixed $json): ?string
     {
+        if (is_string($json)) {
+            $decoded = json_decode($json, true);
+            if (json_last_error() === JSON_ERROR_NONE) {
+                $json = $decoded;
+            }
+        }
+
         if (! is_array($json)) {
             return null;
         }
@@ -323,18 +333,32 @@ class RfqOutboundService
         return $look($json);
     }
 
-    private function extractMessage(?array $json, string $fallback): string
+    private function hubError(array $result): string
     {
-        if (is_array($json)) {
-            foreach (['message', 'Message', 'error', 'Error', 'detail', 'details', 'errors'] as $key) {
-                if (isset($json[$key])) {
-                    $value = $json[$key];
+        $message = trim((string) ($result['message'] ?? 'API Hub delivery failed'));
+        $receiver = $result['receiver'] ?? null;
 
-                    return is_string($value) ? $value : (string) json_encode($value);
-                }
+        if (is_string($receiver)) {
+            $decoded = json_decode($receiver, true);
+            if (json_last_error() === JSON_ERROR_NONE) {
+                $receiver = $decoded;
             }
         }
 
-        return $fallback !== '' ? $fallback : 'Unknown error';
+        if (is_array($receiver)) {
+            foreach (['message', 'Message', 'error', 'Error', 'detail', 'details', 'errors'] as $key) {
+                if (! isset($receiver[$key])) {
+                    continue;
+                }
+                $value = $receiver[$key];
+                $text = is_string($value) ? $value : (string) json_encode($value);
+                if ($text !== '' && stripos($message, $text) === false) {
+                    $message .= ': ' . $text;
+                }
+                break;
+            }
+        }
+
+        return $message !== '' ? $message : 'API Hub delivery failed';
     }
 }

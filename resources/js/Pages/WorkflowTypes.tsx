@@ -17,12 +17,14 @@ export default function WorkflowTypes({ types, roles }: any) {
   const [editing, setEditing] = useState<any>(null);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const [module, setModule] = useState<"cs" | "vendor">("cs");
   const [steps, setSteps] = useState<any[]>([{ step_name: "", label: "", role_name: "" }]);
 
   const openCreate = () => {
     setEditing(null);
     setName("");
     setDescription("");
+    setModule("cs");
     setSteps([{ step_name: "", label: "", role_name: "" }]);
     setModal(true);
   };
@@ -31,6 +33,7 @@ export default function WorkflowTypes({ types, roles }: any) {
     setEditing(t);
     setName(t.name);
     setDescription(t.description || "");
+    setModule(t.module === "vendor" ? "vendor" : "cs");
     setSteps((t.steps || []).map((s: any) => ({
       step_name: s.step_name,
       label: s.label,
@@ -69,7 +72,7 @@ export default function WorkflowTypes({ types, roles }: any) {
     }
     const url = editing ? `/app/workflow-types/${editing.id}` : "/app/workflow-types";
     const method = editing ? "put" : "post";
-    router[method](url, { name, description, steps }, {
+    router[method](url, { name, description, module, steps }, {
       onSuccess: () => { setModal(false); sa.alert("Saved", "Workflow type saved successfully.", "success"); },
       onError: (e) => sa.alert("Error", Object.values(e).join(", "), "error"),
     });
@@ -97,6 +100,21 @@ export default function WorkflowTypes({ types, roles }: any) {
       )
     },
     { key: "description", label: "Description", sortable: false, render: (r: any) => <span className="text-xs text-foreground">{r.description || "No description provided."}</span> },
+    {
+      key: "module",
+      label: "Used for",
+      sortable: false,
+      render: (r: any) => (
+        <span className={cn(
+          "text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border",
+          r.module === "vendor"
+            ? "bg-accent/10 text-accent border-accent/20"
+            : "bg-primary/10 text-primary border-primary/20",
+        )}>
+          {r.module === "vendor" ? "Vendor Approval" : "Comparative Statement"}
+        </span>
+      ),
+    },
     {
       key: "steps",
       label: "Approval Sequence",
@@ -139,7 +157,7 @@ export default function WorkflowTypes({ types, roles }: any) {
       <Head title="Workflow Management" />
       <PageHeader
         title="Workflow Management"
-        description="Configure sequential multi-role approval paths for comparative statements and payments."
+        description="Configure sequential multi-role approval paths for comparative statements, vendor changes and payments."
         actions={<Button onClick={openCreate} className="gap-1.5"><Plus className="h-4 w-4" /> Add Workflow</Button>}
       />
       
@@ -168,6 +186,18 @@ export default function WorkflowTypes({ types, roles }: any) {
               <div className="space-y-1.5">
                 <Label className="text-xs font-semibold uppercase tracking-wide text-foreground/70">Description</Label>
                 <Textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={2} placeholder="Optional workflow parameters or scope..." />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold uppercase tracking-wide text-foreground/70">Used for <span className="text-destructive">*</span></Label>
+                <select
+                  value={module}
+                  onChange={(e) => setModule(e.target.value as "cs" | "vendor")}
+                  className="h-11 w-full rounded-xl border border-border/70 bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-accent/25 transition-all"
+                >
+                  <option value="cs">Comparative Statement (CS)</option>
+                  <option value="vendor">Vendor Approval</option>
+                </select>
               </div>
 
               <div className="space-y-3">

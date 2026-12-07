@@ -15,18 +15,19 @@ import { usePermissions } from "@/lib/permissions";
 import { Pencil, Plus, ShieldCheck, ShieldOff, Trash2, Building2, Users, Clock, Ban, Tag, Upload } from "lucide-react";
 import { useMemo, useState } from "react";
 
-export default function Vendors({ vendors, categories }: any) {
+export default function Vendors({ vendors, categories, workflowTypes = [] }: any) {
   const { props } = usePage<PageSharedProps>();
   const errors = (props as any).errors || {};
   const isAdmin = usePermissions().includes("vendors.manage");
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState<any>(null);
-  const [form, setForm] = useState({ name: "", email: "", phone: "", erp_code: "", notes: "", status: "pending" as VendorStatus, vendor_category_ids: [] as number[], country: "", city: "", post_code: "", region: "", street: "", search_term: "", language: "EN", currency: "BDT" });
+  const [workflowTypeId, setWorkflowTypeId] = useState<string>("");
+  const [form, setForm] = useState({ name: "", email: "", phone: "", erp_code: "", notes: "", status: "pending" as VendorStatus, vendor_category_ids: [] as number[], bin: "", trade_license_no: "", tin_no: "", proprietor_name: "", nid: "", country: "", city: "", post_code: "", region: "", street: "", search_term: "", language: "EN", currency: "BDT" });
   const sa = useSweetAlert();
 
-  const openNew = () => { setEditing(null); setForm({ name:"",email:"",phone:"",erp_code:"",notes:"",status:"pending",vendor_category_ids:[],country:"",city:"",post_code:"",region:"",street:"",search_term:"",language:"EN",currency:"BDT" }); setOpen(true); };
-  const openEdit = (v: any) => { setEditing(v); setForm({ name:v.name,email:v.email,phone:v.phone??"",erp_code:v.erp_code??"",notes:v.notes??"",status:v.status,vendor_category_ids:v.categories?.map((c:any)=>c.id)??[],country:v.country??"",city:v.city??"",post_code:v.post_code??"",region:v.region??"",street:v.street??"",search_term:v.search_term??"",language:v.language??"EN",currency:v.currency??"BDT" }); setOpen(true); };
+  const openNew = () => { setEditing(null); setWorkflowTypeId(String(workflowTypes?.[0]?.id ?? "")); setForm({ name:"",email:"",phone:"",erp_code:"",notes:"",status:"pending",vendor_category_ids:[],bin:"",trade_license_no:"",tin_no:"",proprietor_name:"",nid:"",country:"",city:"",post_code:"",region:"",street:"",search_term:"",language:"EN",currency:"BDT" }); setOpen(true); };
+  const openEdit = (v: any) => { setEditing(v); setWorkflowTypeId(String(workflowTypes?.[0]?.id ?? "")); setForm({ name:v.name,email:v.email,phone:v.phone??"",erp_code:v.erp_code??"",notes:v.notes??"",status:v.status,vendor_category_ids:v.categories?.map((c:any)=>c.id)??[],bin:v.bin??"",trade_license_no:v.trade_license_no??"",tin_no:v.tin_no??"",proprietor_name:v.proprietor_name??"",nid:v.nid??"",country:v.country??"",city:v.city??"",post_code:v.post_code??"",region:v.region??"",street:v.street??"",search_term:v.search_term??"",language:v.language??"EN",currency:v.currency??"BDT" }); setOpen(true); };
 
   const save = async () => {
     if (saving) return;
@@ -38,33 +39,79 @@ export default function Vendors({ vendors, categories }: any) {
       sa.alert("Invalid phone", "Enter a valid phone number (digits, spaces, +, - only).", "error");
       return;
     }
+    if (form.bin.trim() && !/^\d{13}$/.test(form.bin.trim())) {
+      sa.alert("Invalid BIN", "BIN must be exactly 13 digits.", "error");
+      return;
+    }
+    if (form.tin_no.trim() && !/^\d{12}$/.test(form.tin_no.trim())) {
+      sa.alert("Invalid TIN", "TIN must be exactly 12 digits.", "error");
+      return;
+    }
+    if (form.nid.trim() && !/^(?:\d{10}|\d{13}|\d{17})$/.test(form.nid.trim())) {
+      sa.alert("Invalid NID", "NID must be 10, 13 or 17 digits.", "error");
+      return;
+    }
+    if (workflowTypes.length === 0) {
+      sa.alert("No workflow", "No vendor approval workflow is configured. Ask an admin to create one in Workflow Types.", "error");
+      return;
+    }
+    if (!workflowTypeId) {
+      sa.alert("Select workflow", "Choose a vendor approval workflow.", "error");
+      return;
+    }
     setSaving(true);
-    const confirmed = await sa.confirmAction(editing ? "Update vendor?" : "Create vendor?", `Save vendor "${form.name}"?`, "Save");
+    const confirmed = await sa.confirmAction(
+      editing ? "Submit change for approval?" : "Submit vendor for approval?",
+      `"${form.name}" will go through the vendor approval workflow${editing ? " before the change is applied" : ""}.`,
+      "Submit",
+    );
     if (!confirmed) { setSaving(false); return; }
-    if (editing) router.put(`/app/vendors/${editing.id}`, form, {
-      onSuccess: () => { setOpen(false); setSaving(false); sa.alert("Vendor updated", `"${form.name}" has been updated.`, "success"); },
+    const payload = { ...form, workflow_type_id: Number(workflowTypeId) };
+    if (editing) router.put(`/app/vendors/${editing.id}`, payload, {
+      onSuccess: () => { setOpen(false); setSaving(false); sa.alert("Submitted", `"${form.name}" change is awaiting approval.`, "success"); },
       onError: (e) => { setSaving(false); sa.alert("Error", Object.values(e).join(", "), "error"); },
     });
-    else router.post(`/app/vendors`, form, {
-      onSuccess: () => { setOpen(false); setSaving(false); sa.alert("Vendor created", `"${form.name}" has been created.`, "success"); },
+    else router.post(`/app/vendors`, payload, {
+      onSuccess: () => { setOpen(false); setSaving(false); sa.alert("Submitted", `"${form.name}" is awaiting approval.`, "success"); },
       onError: (e) => { setSaving(false); sa.alert("Error", Object.values(e).join(", "), "error"); },
     });
   };
 
   const setStatus = async (v: any, status: VendorStatus) => {
+    if (v.pending_request) { sa.alert("Pending approval", "A vendor request is already awaiting approval.", "warning"); return; }
     const label = status === "active" ? "activate" : "blacklist";
-    const ok = await sa.confirmAction(`${status === "active" ? "Activate" : "Blacklist"} vendor?`, `Are you sure you want to ${label} "${v.name}"?`, status === "active" ? "Activate" : "Blacklist");
+    const ok = await sa.confirmAction(
+      `Submit ${label} for approval?`,
+      `"${v.name}" will be ${status} after the approval workflow completes.`,
+      "Submit",
+    );
     if (!ok) return;
-    router.put(`/app/vendors/${v.id}`, { ...v, vendor_category_ids: (v.categories ?? []).map((c: any) => c.id), status }, {
-      onSuccess: () => sa.alert("Status updated", `"${v.name}" is now ${status}.`, status === "active" ? "success" : "warning"),
+    router.put(`/app/vendors/${v.id}`, {
+      ...v,
+      vendor_category_ids: (v.categories ?? []).map((c: any) => c.id),
+      status,
+      workflow_type_id: workflowTypeId ? Number(workflowTypeId) : null,
+    }, {
+      onSuccess: () => sa.alert("Submitted", `Status change for "${v.name}" is awaiting approval.`, "success"),
       onError: (e) => sa.alert("Error", Object.values(e).join(", "), "error"),
     });
   };
 
   const remove = async (v: any) => {
-    const ok = await sa.confirmDelete(v.name);
+    if (v.pending_request) { sa.alert("Pending approval", "A vendor request is already awaiting approval.", "warning"); return; }
+    const ok = await sa.confirmAction(
+      "Submit deletion for approval?",
+      `"${v.name}" will be deleted after the approval workflow completes.`,
+      "Submit",
+    );
     if (!ok) return;
-    router.delete(`/app/vendors/${v.id}`, { onSuccess: () => sa.alert("Vendor deleted", `"${v.name}" has been removed.`, "success") });
+    router.post(`/app/vendors/${v.id}`, {
+      _method: "delete",
+      workflow_type_id: workflowTypeId ? Number(workflowTypeId) : null,
+    }, {
+      onSuccess: () => sa.alert("Submitted", `Deletion of "${v.name}" is awaiting approval.`, "success"),
+      onError: (e) => sa.alert("Error", Object.values(e).join(", "), "error"),
+    });
   };
 
   const createInSap = async (v: any) => {
@@ -100,6 +147,12 @@ export default function Vendors({ vendors, categories }: any) {
           <div>
             <div className="font-semibold text-sm text-foreground">{r.name}</div>
             <div className="text-xs text-foreground">{r.email}</div>
+            {r.pending_request && (
+              <div className="mt-1 inline-flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-warning/10 text-warning border border-warning/20">
+                {r.pending_request.type === "create" ? "New vendor" : r.pending_request.type === "delete" ? "Deletion" : "Change"} pending
+                {r.pending_request.current_step?.label ? ` · ${r.pending_request.current_step.label}` : ""}
+              </div>
+            )}
           </div>
         </div>
       ),
@@ -131,19 +184,22 @@ export default function Vendors({ vendors, categories }: any) {
       label: "Actions",
       className: "text-right",
       exportable: false,
-      render: (r: any) => (
+      render: (r: any) => {
+        const pending = !!r.pending_request;
+        return (
         <div className="inline-flex items-center gap-1">
-          {r.source !== "sap" && (
+          {r.source !== "sap" && r.status === "active" && !pending && (
             <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); createInSap(r); }} className="h-7 w-7 p-0 hover:bg-info/10" title="Create in SAP">
               <Upload className="h-3.5 w-3.5 text-info" />
             </Button>
           )}
-          {r.status !== "active" && <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); setStatus(r, "active"); }} className="h-7 w-7 p-0 hover:bg-success/10" title="Activate"><ShieldCheck className="h-3.5 w-3.5 text-success" /></Button>}
-          {r.status !== "blacklisted" && <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); setStatus(r, "blacklisted"); }} className="h-7 w-7 p-0 hover:bg-destructive/10" title="Blacklist"><ShieldOff className="h-3.5 w-3.5 text-destructive" /></Button>}
-          <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); openEdit(r); }} className="h-7 w-7 p-0" title="Edit"><Pencil className="h-3.5 w-3.5" /></Button>
-          <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); remove(r); }} className="h-7 w-7 p-0 hover:bg-destructive/10" title="Delete"><Trash2 className="h-3.5 w-3.5 text-destructive" /></Button>
+          {r.status !== "active" && <Button size="sm" variant="ghost" disabled={pending} onClick={(e) => { e.stopPropagation(); setStatus(r, "active"); }} className="h-7 w-7 p-0 hover:bg-success/10" title="Activate"><ShieldCheck className="h-3.5 w-3.5 text-success" /></Button>}
+          {r.status !== "blacklisted" && <Button size="sm" variant="ghost" disabled={pending} onClick={(e) => { e.stopPropagation(); setStatus(r, "blacklisted"); }} className="h-7 w-7 p-0 hover:bg-destructive/10" title="Blacklist"><ShieldOff className="h-3.5 w-3.5 text-destructive" /></Button>}
+          <Button size="sm" variant="ghost" disabled={pending} onClick={(e) => { e.stopPropagation(); openEdit(r); }} className="h-7 w-7 p-0" title="Edit"><Pencil className="h-3.5 w-3.5" /></Button>
+          <Button size="sm" variant="ghost" disabled={pending} onClick={(e) => { e.stopPropagation(); remove(r); }} className="h-7 w-7 p-0 hover:bg-destructive/10" title="Delete"><Trash2 className="h-3.5 w-3.5 text-destructive" /></Button>
         </div>
-      ),
+        );
+      },
     }] : []),
   ];
 
@@ -159,7 +215,7 @@ export default function Vendors({ vendors, categories }: any) {
       <Head title="Vendors" />
       <PageHeader
         title="Vendors"
-        description="Master list of suppliers. ERP code is required before a vendor can be selected for award."
+        description="Master list of suppliers. New vendors, edits and deletions go through the vendor approval workflow."
         actions={isAdmin ? (
           <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger asChild>
@@ -198,15 +254,39 @@ export default function Vendors({ vendors, categories }: any) {
                   </div>
                   <div className="space-y-1.5">
                     <Label className="text-xs font-semibold uppercase tracking-wide text-foreground/70">Status <span className="text-destructive">*</span></Label>
-                    <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as VendorStatus })}
-                      className={cn("w-full h-10 rounded-xl border bg-background px-3 text-sm transition-all focus:border-primary/50 focus:ring-2 focus:ring-ring/20", errors.status && "border-destructive")}>
-                      <option value="pending">Pending</option>
-                      <option value="active">Active</option>
-                      <option value="inactive">Inactive</option>
-                      <option value="blacklisted">Blacklisted</option>
-                    </select>
-                    {errors.status && <p className="text-xs text-destructive">{errors.status}</p>}
+                    {editing ? (
+                      <>
+                        <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as VendorStatus })}
+                          className={cn("w-full h-10 rounded-xl border bg-background px-3 text-sm transition-all focus:border-primary/50 focus:ring-2 focus:ring-ring/20", errors.status && "border-destructive")}>
+                          <option value="pending">Pending</option>
+                          <option value="active">Active</option>
+                          <option value="inactive">Inactive</option>
+                          <option value="blacklisted">Blacklisted</option>
+                        </select>
+                        {errors.status && <p className="text-xs text-destructive">{errors.status}</p>}
+                      </>
+                    ) : (
+                      <div className="h-10 rounded-xl border border-border bg-muted/30 px-3 flex items-center text-xs text-foreground">
+                        Pending approval — activated after the workflow completes
+                      </div>
+                    )}
                   </div>
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-semibold uppercase tracking-wide text-foreground/70">Approval Workflow <span className="text-destructive">*</span></Label>
+                  {workflowTypes.length > 0 ? (
+                    <>
+                      <select value={workflowTypeId} onChange={(e) => setWorkflowTypeId(e.target.value)}
+                        className="w-full h-10 rounded-xl border border-border bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-accent/25">
+                        {workflowTypes.map((w: any) => <option key={w.id} value={w.id}>{w.name}</option>)}
+                      </select>
+                      <p className="text-[10px] text-foreground/60">Approval steps are configured in Workflow Types.</p>
+                    </>
+                  ) : (
+                    <div className="text-xs text-destructive bg-destructive/5 border border-destructive/20 rounded-xl p-3">
+                      No vendor approval workflow is configured. Ask an admin to create one in Workflow Types.
+                    </div>
+                  )}
                 </div>
                 <div className="space-y-3">
                   <div className="flex flex-wrap items-center gap-2 pb-2 border-b border-border/40">
@@ -248,6 +328,37 @@ export default function Vendors({ vendors, categories }: any) {
                     </div>
                   </div>
                 </div>
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center gap-2 pb-2 border-b border-border/40">
+                    <Label className="text-xs font-bold uppercase tracking-wider text-foreground/80">Statutory / Compliance</Label>
+                    <span className="text-[10px] text-foreground/60">BIN, trade licence, TIN, proprietor and NID</span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="sm:col-span-2 space-y-1.5">
+                      <Label className="text-[10px] font-bold uppercase tracking-wider text-foreground/60">Proprietor Name</Label>
+                      <Input value={form.proprietor_name} onChange={(e) => setForm({ ...form, proprietor_name: e.target.value })} className="h-9 text-xs" placeholder="e.g. Md. Rahim Uddin" />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label className="text-[10px] font-bold uppercase tracking-wider text-foreground/60">BIN</Label>
+                      <Input maxLength={13} inputMode="numeric" value={form.bin} onChange={(e) => setForm({ ...form, bin: e.target.value.replace(/\D/g, "") })} className="h-9 text-xs" placeholder="13-digit BIN" />
+                      <p className="text-[10px] text-foreground/60">13 digits</p>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label className="text-[10px] font-bold uppercase tracking-wider text-foreground/60">Trade License No.</Label>
+                      <Input maxLength={50} value={form.trade_license_no} onChange={(e) => setForm({ ...form, trade_license_no: e.target.value })} className="h-9 text-xs" placeholder="Trade licence number" />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label className="text-[10px] font-bold uppercase tracking-wider text-foreground/60">TIN No.</Label>
+                      <Input maxLength={12} inputMode="numeric" value={form.tin_no} onChange={(e) => setForm({ ...form, tin_no: e.target.value.replace(/\D/g, "") })} className="h-9 text-xs" placeholder="12-digit TIN" />
+                      <p className="text-[10px] text-foreground/60">12 digits</p>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label className="text-[10px] font-bold uppercase tracking-wider text-foreground/60">NID No.</Label>
+                      <Input maxLength={17} inputMode="numeric" value={form.nid} onChange={(e) => setForm({ ...form, nid: e.target.value.replace(/\D/g, "") })} className="h-9 text-xs" placeholder="10, 13 or 17-digit NID" />
+                      <p className="text-[10px] text-foreground/60">10 / 13 / 17 digits</p>
+                    </div>
+                  </div>
+                </div>
                 <div className="space-y-1.5">
                   <Label className="text-xs font-semibold uppercase tracking-wide text-foreground flex items-center gap-1.5">
                     <Tag className="h-3.5 w-3.5" /> Categories <span className="text-destructive">*</span>
@@ -283,7 +394,7 @@ export default function Vendors({ vendors, categories }: any) {
               </div>
               <DialogFooter>
                 <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-                <Button onClick={save} disabled={saving}>{saving ? "Saving…" : editing ? "Save changes" : "Create vendor"}</Button>
+                <Button onClick={save} disabled={saving || workflowTypes.length === 0}>{saving ? "Submitting…" : "Submit for approval"}</Button>
               </DialogFooter>
             </DialogContent>
           </Dialog>

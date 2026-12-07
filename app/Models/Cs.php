@@ -10,7 +10,7 @@ class Cs extends Model
     use HasFactory;
 
     protected $table = 'cs';
-    protected $fillable = ['tender_id', 'workflow_type_id', 'status', 'current_step_id', 'submitted_at', 'approved_at', 'created_by'];
+    protected $fillable = ['tender_id', 'workflow_type_id', 'status', 'remarks', 'current_step_id', 'submitted_at', 'approved_at', 'created_by'];
     protected $casts = ['submitted_at' => 'datetime', 'approved_at' => 'datetime'];
 
     public function tender() { return $this->belongsTo(Tender::class); }

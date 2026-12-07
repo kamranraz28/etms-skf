@@ -3,13 +3,14 @@
 namespace App\Services\Sap;
 
 use App\Models\Vendor;
+use App\Services\ApiHub\ApiHubClient;
 use App\Support\IntegrationLogger;
 use Illuminate\Http\Request;
 use RuntimeException;
 
 class VendorOutboundService
 {
-    public function __construct(private SapClient $client) {}
+    public function __construct(private ApiHubClient $client) {}
 
     /**
      * Send a missing ETMS vendor to SAP (VendorInbound) and store the code SAP assigns.
@@ -36,10 +37,7 @@ class VendorOutboundService
         $payload = $this->payload($vendor);
 
         try {
-            $result = $this->client->post(
-                (string) config('services.sap.vendor_create_path', 'vendor/create'),
-                $payload
-            );
+            $result = $this->client->push('vendor_create', $payload);
         } catch (\Throwable $e) {
             $this->log($request, $vendor, [
                 'status' => 'failed',
@@ -52,37 +50,71 @@ class VendorOutboundService
             throw $e;
         }
 
-        $ok = $result['status'] >= 200 && $result['status'] < 300;
-        $vendorCode = $ok ? $this->extractVendorCode($result['json']) : null;
-
-        $this->log($request, $vendor, [
-            'status' => $ok ? 'success' : 'failed',
-            'http_status' => $result['status'],
-            'request_payload' => $payload,
-            'response_payload' => $result['json'] ?? ['raw' => $result['body']],
-            'error_message' => $ok ? null : 'SAP returned HTTP ' . $result['status'],
-            'duration_ms' => $result['duration_ms'],
-        ]);
+        $ok = (bool) $result['ok'];
+        $vendorCode = $ok ? $this->extractVendorCode($result['receiver']) : null;
+        $error = $ok ? null : $this->hubError($result);
 
         if (! $ok) {
-            $message = $this->extractMessage($result['json'], $result['body']);
+            $this->log($request, $vendor, [
+                'status' => 'failed',
+                'http_status' => $result['http_status'],
+                'request_payload' => $payload,
+                'response_payload' => [
+                    'hub' => $result['hub_response'],
+                    'receiver' => $result['receiver'],
+                ],
+                'error_message' => $error,
+                'duration_ms' => $result['duration_ms'],
+            ]);
+
             throw new RuntimeException(
-                'SAP rejected the vendor (HTTP ' . $result['status'] . '): ' . mb_substr($message, 0, 500)
+                'API Hub rejected the vendor (HTTP ' . $result['http_status'] . '): ' . mb_substr((string) $error, 0, 500)
             );
         }
 
-        if ($vendorCode !== null) {
-            $vendor->update([
-                'erp_code' => $vendorCode,
-                'source' => 'sap',
-                'synced_at' => now(),
+        try {
+            if ($vendorCode !== null) {
+                $vendor->update([
+                    'erp_code' => $vendorCode,
+                    'source' => 'sap',
+                    'synced_at' => now(),
+                ]);
+            } else {
+                // SAP accepted the request but did not return a code we can recognise.
+                $vendor->update(['synced_at' => now()]);
+            }
+        } catch (\Throwable $e) {
+            $message = $vendorCode !== null
+                ? 'SAP returned vendor code ' . $vendorCode . ', but that code is already assigned to another vendor in ETMS. Please reconcile the ERP codes.'
+                : 'The vendor was delivered to SAP, but the local record could not be updated: ' . $e->getMessage();
+
+            $this->log($request, $vendor, [
+                'status' => 'failed',
+                'http_status' => $result['http_status'],
+                'request_payload' => $payload,
+                'response_payload' => [
+                    'hub' => $result['hub_response'],
+                    'receiver' => $result['receiver'],
+                ],
+                'error_message' => $message,
+                'duration_ms' => $result['duration_ms'],
             ]);
-        } else {
-            // SAP accepted the request but did not return a code we can recognise.
-            $vendor->update(['synced_at' => now()]);
+
+            throw new RuntimeException($message);
         }
 
-        return ['vendor_code' => $vendorCode, 'status' => $result['status'], 'response' => $result];
+        $this->log($request, $vendor, [
+            'status' => 'success',
+            'http_status' => $result['http_status'],
+            'request_payload' => $payload,
+            'response_payload' => [
+                'hub' => $result['hub_response'],
+                'receiver' => $result['receiver'],
+            ],
+            'duration_ms' => $result['duration_ms'],
+        ]);
+
+        return ['vendor_code' => $vendorCode, 'status' => $result['http_status'], 'response' => $result];
     }
 
     /** Vendor fields SAP requires before a vendor can be created. */
@@ -143,9 +175,16 @@ class VendorOutboundService
         ];
     }
 
-    /** Look for the assigned vendor code in a range of plausible SAP response shapes. */
-    private function extractVendorCode(?array $json): ?string
+    /** Look for the assigned vendor code in the receiver's response. */
+    private function extractVendorCode(mixed $json): ?string
     {
+        if (is_string($json)) {
+            $decoded = json_decode($json, true);
+            if (json_last_error() === JSON_ERROR_NONE) {
+                $json = $decoded;
+            }
+        }
+
         if (! is_array($json)) {
             return null;
         }
@@ -205,19 +244,33 @@ class VendorOutboundService
         return $look($json);
     }
 
-    private function extractMessage(?array $json, string $fallback): string
+    private function hubError(array $result): string
     {
-        if (is_array($json)) {
-            foreach (['message', 'Message', 'error', 'Error', 'detail', 'details', 'errors'] as $key) {
-                if (isset($json[$key])) {
-                    $value = $json[$key];
+        $message = trim((string) ($result['message'] ?? 'API Hub delivery failed'));
+        $receiver = $result['receiver'] ?? null;
 
-                    return is_string($value) ? $value : (string) json_encode($value);
-                }
+        if (is_string($receiver)) {
+            $decoded = json_decode($receiver, true);
+            if (json_last_error() === JSON_ERROR_NONE) {
+                $receiver = $decoded;
             }
         }
 
-        return $fallback !== '' ? $fallback : 'Unknown error';
+        if (is_array($receiver)) {
+            foreach (['message', 'Message', 'error', 'Error', 'detail', 'details', 'errors'] as $key) {
+                if (! isset($receiver[$key])) {
+                    continue;
+                }
+                $value = $receiver[$key];
+                $text = is_string($value) ? $value : (string) json_encode($value);
+                if ($text !== '' && stripos($message, $text) === false) {
+                    $message .= ': ' . $text;
+                }
+                break;
+            }
+        }
+
+        return $message !== '' ? $message : 'API Hub delivery failed';
     }
 
     private function log(Request $request, Vendor $vendor, array $data): void

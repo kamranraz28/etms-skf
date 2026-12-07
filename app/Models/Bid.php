@@ -14,9 +14,10 @@ class Bid extends Model
     protected $casts = ['item_prices' => 'array', 'submitted_at' => 'datetime', 'total_price' => 'decimal:2', 'price_includes_tax' => 'boolean'];
 
     public function tender() { return $this->belongsTo(Tender::class); }
-    public function vendor() { return $this->belongsTo(Vendor::class); }
+    public function vendor() { return $this->belongsTo(Vendor::class)->withTrashed(); }
     public function submittedBy() { return $this->belongsTo(User::class, 'submitted_by'); }
     public function csItems() { return $this->hasMany(CsItem::class); }
+    public function attachments() { return $this->hasMany(BidAttachment::class); }
     public function negotiations() { return $this->hasMany(BidPriceNegotiation::class)->orderBy('created_at'); }
     public function pendingNegotiations() { return $this->hasMany(BidPriceNegotiation::class)->where('status', 'pending'); }
 

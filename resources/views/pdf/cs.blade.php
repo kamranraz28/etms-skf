@@ -62,6 +62,13 @@
   </table>
 </div>
 
+@if(!empty($cs->remarks))
+<div class="section">
+  <div class="section-title">Remarks</div>
+  <div style="font-size:8.5pt;line-height:1.5;white-space:pre-line;border:1px solid #d1d5db;background:#f9fafb;padding:6px 8px;">{{ $cs->remarks }}</div>
+</div>
+@endif
+
 <div class="section">
   <div class="section-title">Award Summary — Selected Vendors</div>
   @if(count($prItems) > 0)

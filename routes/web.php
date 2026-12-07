@@ -4,6 +4,7 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\VendorController;
+use App\Http\Controllers\VendorApprovalController;
 use App\Http\Controllers\VendorErpController;
 use App\Http\Controllers\VendorCategoryController;
 use App\Http\Controllers\PrController;
@@ -28,7 +29,6 @@ Route::middleware('guest')->group(function () {
     Route::get('/', [AuthController::class, 'show'])->name('auth.show');
     Route::get('/auth', [AuthController::class, 'show']);
     Route::post('/auth/login', [AuthController::class, 'login'])->name('auth.login');
-    Route::post('/auth/register', [AuthController::class, 'register'])->name('auth.register');
 });
 Route::post('/auth/logout', [AuthController::class, 'logout'])->name('auth.logout')->middleware('auth');
 Route::get('/auth/unlock/{email}', [AuthController::class, 'unlock'])->name('auth.unlock')->middleware('signed');
@@ -48,6 +48,8 @@ Route::middleware('auth')->prefix('app')->name('app.')->group(function () {
         Route::post('/vendors', [VendorController::class, 'store'])->name('vendors.store')->middleware('permission:vendors.manage');
         Route::put('/vendors/{vendor}', [VendorController::class, 'update'])->name('vendors.update')->middleware('permission:vendors.manage');
         Route::post('/vendors/{vendor}/create-in-sap', [VendorErpController::class, 'createInSap'])->name('vendors.create-in-sap')->middleware('permission:vendors.manage');
+        Route::get('/vendor-approvals', [VendorApprovalController::class, 'index'])->name('vendor-approvals.index')->middleware('permission:vendors.approve');
+        Route::post('/vendor-approvals/{vendorRequest}/decide', [VendorApprovalController::class, 'decide'])->name('vendor-approvals.decide')->middleware('permission:vendors.approve');
         Route::delete('/vendors/{vendor}', [VendorController::class, 'destroy'])->name('vendors.destroy')->middleware('permission:vendors.manage');
 
         Route::get('/vendor-categories', [VendorCategoryController::class, 'index'])->name('vendor-categories.index')->middleware('permission:vendor_categories.view');
@@ -75,18 +77,26 @@ Route::middleware('auth')->prefix('app')->name('app.')->group(function () {
         Route::post('/tenders/{tender}/deadline', [TenderController::class, 'updateDeadline'])->name('tenders.deadline')->middleware('permission:tenders.manage');
         Route::post('/tenders/{tender}/invite', [TenderController::class, 'inviteVendors'])->name('tenders.invite')->middleware('permission:tenders.manage');
         Route::post('/tenders/{tender}/generate-cs', [TenderController::class, 'generateCs'])->name('tenders.generate-cs')->middleware('permission:tenders.manage');
+        Route::post('/tenders/{tender}/attachments', [TenderController::class, 'storeAttachment'])->name('tenders.attachments.store')->middleware('permission:tenders.manage');
+        Route::delete('/tenders/{tender}/attachments/{attachment}', [TenderController::class, 'destroyAttachment'])->name('tenders.attachments.destroy')->middleware('permission:tenders.manage');
+        Route::get('/tenders/{tender}/attachments/{attachment}', [TenderController::class, 'attachment'])->name('tenders.attachments.show')->middleware('permission:tenders.view');
         Route::get('/bids/{bid}/document', [BidController::class, 'document'])->name('bids.document')->middleware('permission:bids.documents');
+        Route::get('/bids/{bid}/attachments/{attachment}', [BidController::class, 'staffAttachment'])->name('bids.attachments.show')->middleware('permission:tenders.view');
         Route::post('/tenders/{tender}/bids/{bid}/offer', [NegotiationController::class, 'offer'])->name('tenders.offers.store')->middleware('permission:tenders.negotiate');
 
         Route::get('/cs', [CsController::class, 'index'])->name('cs.index')->middleware('permission:cs.view');
         Route::get('/cs/{cs}', [CsController::class, 'show'])->name('cs.show')->middleware('permission:cs.view');
         Route::post('/cs/{cs}/award', [CsController::class, 'award'])->name('cs.award')->middleware('permission:cs.manage');
+        Route::post('/cs/{cs}/remarks', [CsController::class, 'updateRemarks'])->name('cs.remarks')->middleware('permission:cs.manage');
+        Route::get('/cs/{cs}/previous-prices', [CsController::class, 'previousPrices'])->name('cs.previous-prices')->middleware('permission:cs.view');
         Route::post('/cs/{cs}/submit', [CsController::class, 'submit'])->name('cs.submit')->middleware('permission:cs.manage');
         Route::post('/cs/{cs}/decide', [CsController::class, 'decide'])->name('cs.decide')->middleware('permission:cs.decide');
         Route::post('/cs/{cs}/erp', [CsController::class, 'sendToErp'])->name('cs.erp')->middleware('permission:cs.erp');
         Route::post('/cs/{cs}/rfq/{vendor}', [CsRfqController::class, 'send'])->name('cs.rfq.send')->middleware('permission:cs.erp');
         Route::post('/cs/{cs}/rfq/{vendor}/maintain', [CsRfqController::class, 'maintain'])->name('cs.rfq.maintain')->middleware('permission:cs.erp');
         Route::get('/cs/{cs}/pdf', [CsController::class, 'downloadPdf'])->name('cs.pdf')->middleware('permission:cs.view');
+        Route::get('/cs/{cs}/attachments/tender/{attachment}', [CsController::class, 'tenderAttachment'])->name('cs.attachments.tender')->middleware('permission:cs.view');
+        Route::get('/cs/{cs}/attachments/bid/{attachment}', [CsController::class, 'bidAttachment'])->name('cs.attachments.bid')->middleware('permission:cs.view');
 
         // Claims (staff) — index only, parameterized routes come later
         Route::get('/claims', [ClaimController::class, 'index'])->name('claims.index')->middleware('permission:claims.view');
@@ -124,6 +134,7 @@ Route::middleware('auth')->prefix('app')->name('app.')->group(function () {
         Route::post('/my-tenders/{tender}/bid', [BidController::class, 'store'])->name('bids.store');
         Route::get('/my-bids', [BidController::class, 'myBids'])->name('my-bids');
         Route::get('/my-bids/{bid}', [BidController::class, 'myBidShow'])->name('my-bids.show');
+        Route::get('/my-bids/{bid}/attachments/{attachment}', [BidController::class, 'attachment'])->name('my-bids.attachments');
         Route::post('/offers/{negotiation}/accept', [NegotiationController::class, 'accept'])->name('offers.accept');
         Route::post('/offers/{negotiation}/reject', [NegotiationController::class, 'reject'])->name('offers.reject');
         Route::post('/offers/{negotiation}/counter', [NegotiationController::class, 'counter'])->name('offers.counter');

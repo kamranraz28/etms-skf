@@ -4,14 +4,27 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { DataTable, Column } from "@/components/ui/DataTable";
 import { PageSharedProps } from "@/lib/types";
-import { currencySymbol } from "@/lib/utils";
+import { cn, currencySymbol } from "@/lib/utils";
 import { usePermissions } from "@/lib/permissions";
 import { Head, Link, router, usePage } from "@inertiajs/react";
-import { ArrowLeft, ExternalLink, Lock, Scale, Gavel, Users, FileText, UserPlus, X, Edit3, Check, Handshake, MessageSquare, Calendar, Layers, ShieldCheck, Mail, DollarSign, Monitor } from "lucide-react";
+import { ArrowLeft, ExternalLink, Lock, Scale, Gavel, Users, FileText, FileImage, FileSpreadsheet, Paperclip, Trash2, Upload, Download, UserPlus, X, Edit3, Check, Handshake, MessageSquare, Calendar, Layers, ShieldCheck, Mail, DollarSign, Monitor } from "lucide-react";
 import { useSweetAlert } from "@/components/ui/extended/SweetAlert";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 
-export default function TenderShow({ tender, vendors, bids, cs, categories }: any) {
+const TENDER_EVENT_META: Record<string, { label: string; icon: any; color: string }> = {
+  created: { label: "Tender Opened", icon: Gavel, color: "bg-accent/20 ring-accent/30 text-accent" },
+  vendors_invited: { label: "Vendors Invited", icon: Users, color: "bg-info/15 ring-info/30 text-info" },
+  deadline_updated: { label: "Deadline Updated", icon: Calendar, color: "bg-warning/15 ring-warning/30 text-warning" },
+  bid_submitted: { label: "Bid Submitted", icon: FileText, color: "bg-primary/15 ring-primary/30 text-primary" },
+  closed: { label: "Tender Closed", icon: Lock, color: "bg-muted/60 ring-border/40 text-foreground/70" },
+  settlement_offer_sent: { label: "Settled Price Offer Sent", icon: Handshake, color: "bg-accent/15 ring-accent/30 text-accent" },
+  settlement_response: { label: "Vendor Responded", icon: MessageSquare, color: "bg-info/15 ring-info/30 text-info" },
+  cs_generated: { label: "Draft CS Generated", icon: Scale, color: "bg-success/20 ring-success/30 text-success" },
+  attachment_added: { label: "Attachment Uploaded", icon: Paperclip, color: "bg-primary/15 ring-primary/30 text-primary" },
+  attachment_removed: { label: "Attachment Removed", icon: Trash2, color: "bg-destructive/15 ring-destructive/30 text-destructive" },
+};
+
+export default function TenderShow({ tender, vendors, bids, cs, categories, auditLogs, attachments = [] }: any) {
   const { props } = usePage<PageSharedProps>();
   const sa = useSweetAlert();
   const permissions = usePermissions();
@@ -27,6 +40,89 @@ export default function TenderShow({ tender, vendors, bids, cs, categories }: an
   const [offerInputs, setOfferInputs] = useState<Record<string, string>>({});
   const [sendingOffers, setSendingOffers] = useState(false);
   const [generatingCs, setGeneratingCs] = useState(false);
+  const [attachmentFiles, setAttachmentFiles] = useState<File[]>([]);
+  const [uploadingAttachments, setUploadingAttachments] = useState(false);
+  const attachmentInputRef = useRef<HTMLInputElement>(null);
+
+  const ATTACHMENT_EXT = /\.(pdf|jpe?g|png|webp|docx?|xlsx?)$/i;
+  const ATTACHMENT_MAX = 10 * 1024 * 1024;
+  const ATTACHMENT_TOTAL_MAX = 40 * 1024 * 1024;
+
+  const fileSizeLabel = (bytes: number | null | undefined) => {
+    if (!bytes) return "—";
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  };
+
+  const attachmentIcon = (mime: string | null | undefined) => {
+    if ((mime ?? "").startsWith("image/")) return FileImage;
+    if ((mime ?? "").includes("spreadsheet") || (mime ?? "").includes("excel")) return FileSpreadsheet;
+    return FileText;
+  };
+
+  const addAttachmentFiles = (list: FileList | null) => {
+    if (!list) return;
+    const incoming = Array.from(list);
+    const invalid = incoming.find((f) => !ATTACHMENT_EXT.test(f.name) || f.size > ATTACHMENT_MAX);
+    if (invalid) {
+      sa.alert("Invalid file", `"${invalid.name}" must be a PDF, image, Word or Excel file of 10 MB or less.`, "error");
+      return;
+    }
+    const merged = [...attachmentFiles];
+    incoming.forEach((f) => {
+      if (!merged.some((m) => m.name === f.name && m.size === f.size)) merged.push(f);
+    });
+    if (merged.length > 10) {
+      sa.alert("Too many files", "You can upload at most 10 files at once.", "warning");
+      return;
+    }
+    if (merged.reduce((sum, f) => sum + f.size, 0) > ATTACHMENT_TOTAL_MAX) {
+      sa.alert("Files too large", "The total size of all attachments must be 40 MB or less.", "error");
+      return;
+    }
+    setAttachmentFiles(merged);
+  };
+
+  const uploadAttachments = () => {
+    if (attachmentFiles.length === 0) {
+      sa.alert("No files", "Choose at least one file to upload.", "warning");
+      return;
+    }
+    const invalid = attachmentFiles.find((f) => !ATTACHMENT_EXT.test(f.name) || f.size > ATTACHMENT_MAX);
+    if (invalid) {
+      sa.alert("Invalid file", `"${invalid.name}" must be a PDF, image, Word or Excel file of 10 MB or less.`, "error");
+      return;
+    }
+    if (attachmentFiles.reduce((sum, f) => sum + f.size, 0) > ATTACHMENT_TOTAL_MAX) {
+      sa.alert("Files too large", "The total size of all attachments must be 40 MB or less.", "error");
+      return;
+    }
+    const fd = new FormData();
+    attachmentFiles.forEach((f) => fd.append("files[]", f));
+    setUploadingAttachments(true);
+    router.post(`/app/tenders/${tender.id}/attachments`, fd, {
+      forceFormData: true,
+      preserveScroll: true,
+      onSuccess: () => {
+        setAttachmentFiles([]);
+        sa.alert("Uploaded", "Attachments added to the tender.", "success");
+      },
+      onError: (e) => sa.alert("Upload failed", Object.values(e).join(", "), "error"),
+      onFinish: () => setUploadingAttachments(false),
+    });
+  };
+
+  const removeAttachment = (a: any) => {
+    sa.confirmAction("Remove attachment?", `"${a.name}" will be permanently deleted.`, "Remove").then((ok) => {
+      if (!ok) return;
+      router.delete(`/app/tenders/${tender.id}/attachments/${a.id}`, {
+        preserveScroll: true,
+        onSuccess: () => sa.alert("Removed", "Attachment deleted.", "success"),
+        onError: (e) => sa.alert("Error", Object.values(e).join(", "), "error"),
+      });
+    });
+  };
 
   // Stable identity for a bid line item: prefer the stored PR item index,
   // fall back to the row position for legacy bids (duplicate names otherwise collide).
@@ -351,6 +447,183 @@ export default function TenderShow({ tender, vendors, bids, cs, categories }: an
               />
             </div>
           )}
+
+          {/* Tender Attachments */}
+          <div className="panel">
+            <div className="panel-header">
+              <div className="panel-title">
+                <div className="h-7 w-7 rounded-lg bg-primary/10 flex items-center justify-center text-primary">
+                  <Paperclip className="h-3.5 w-3.5" />
+                </div>
+                Tender Attachments ({attachments.length})
+              </div>
+              {canManage && (
+                <Button size="sm" variant="outline" className="gap-1 h-8" onClick={() => attachmentInputRef.current?.click()}>
+                  <Upload className="h-3.5 w-3.5" /> Add files
+                </Button>
+              )}
+            </div>
+            <div className="p-5 space-y-4">
+              {canManage && (
+                <div className="space-y-3">
+                  <input
+                    ref={attachmentInputRef}
+                    type="file"
+                    multiple
+                    className="hidden"
+                    accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.xls,.xlsx"
+                    onChange={(e) => {
+                      addAttachmentFiles(e.target.files);
+                      e.target.value = "";
+                    }}
+                  />
+                  <div
+                    onClick={() => attachmentInputRef.current?.click()}
+                    className="rounded-xl border border-dashed border-border/70 bg-muted/10 px-4 py-5 text-center cursor-pointer hover:border-accent/50 hover:bg-accent/[0.03] transition-colors"
+                  >
+                    <Upload className="h-5 w-5 text-foreground/40 mx-auto mb-1.5" />
+                    <div className="text-xs font-semibold text-foreground">Click to choose files</div>
+                    <div className="text-[10px] text-foreground/60 mt-0.5">PDF, image, Word or Excel · 10 MB each · 40 MB total · up to 10 files</div>
+                  </div>
+
+                  {attachmentFiles.length > 0 && (
+                    <div className="space-y-2">
+                      {attachmentFiles.map((f, i) => (
+                        <div key={`${f.name}-${i}`} className="flex items-center justify-between gap-2 rounded-lg border border-border/50 bg-card px-3 py-2">
+                          <div className="min-w-0 flex items-center gap-2">
+                            <FileText className="h-3.5 w-3.5 text-foreground/50 shrink-0" />
+                            <span className="text-xs font-medium text-foreground truncate">{f.name}</span>
+                            <span className="text-[10px] text-foreground/60 whitespace-nowrap">{fileSizeLabel(f.size)}</span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setAttachmentFiles((prev) => prev.filter((_, idx) => idx !== i))}
+                            className="h-6 w-6 rounded-md flex items-center justify-center text-foreground/50 hover:text-destructive hover:bg-destructive/10"
+                            title="Remove from queue"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                      <div className="flex justify-end">
+                        <Button size="sm" onClick={uploadAttachments} disabled={uploadingAttachments} className="h-8 gap-1.5">
+                          <Upload className="h-3.5 w-3.5" /> {uploadingAttachments ? "Uploading…" : `Upload ${attachmentFiles.length} file(s)`}
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {attachments.length === 0 ? (
+                <div className="text-center py-4 text-xs text-foreground/60">No tender attachments uploaded yet.</div>
+              ) : (
+                <div className="space-y-2">
+                  {attachments.map((a: any) => {
+                    const Icon = attachmentIcon(a.mime_type);
+                    return (
+                      <div key={a.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl border border-border/50 bg-muted/10 px-3 py-2.5">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="h-8 w-8 rounded-lg bg-card border border-border/50 flex items-center justify-center shrink-0">
+                            <Icon className="h-4 w-4 text-primary" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold text-foreground truncate">{a.name}</div>
+                            <div className="text-[10px] text-foreground/60">
+                              {fileSizeLabel(a.file_size)}
+                              {a.uploaded_by ? ` · ${a.uploaded_by}` : ""}
+                              {a.created_at ? ` · ${new Date(a.created_at).toLocaleDateString()}` : ""}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
+                          <a href={a.url} target="_blank" rel="noreferrer">
+                            <Button size="sm" variant="outline" className="h-7 px-2.5 text-[11px] gap-1">
+                              <ExternalLink className="h-3 w-3" /> Preview
+                            </Button>
+                          </a>
+                          <a href={a.download_url}>
+                            <Button size="sm" variant="outline" className="h-7 px-2.5 text-[11px] gap-1">
+                              <Download className="h-3 w-3" /> Download
+                            </Button>
+                          </a>
+                          {canManage && (
+                            <button
+                              type="button"
+                              onClick={() => removeAttachment(a)}
+                              className="h-7 w-7 rounded-md flex items-center justify-center text-foreground/50 hover:text-destructive hover:bg-destructive/10"
+                              title="Remove attachment"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Activity & Audit Trail */}
+          <div className="panel">
+            <div className="panel-header">
+              <div className="panel-title">
+                <div className="h-7 w-7 rounded-lg bg-accent/15 flex items-center justify-center text-accent">
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                </div>
+                Activity &amp; Audit Trail
+              </div>
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-foreground/60">Opening → Draft CS</span>
+            </div>
+            <div className="p-6">
+              {(!auditLogs || auditLogs.length === 0) ? (
+                <div className="text-center py-6 text-xs text-foreground">No activity recorded yet.</div>
+              ) : (
+                <div className="relative">
+                  <div className="absolute left-[9px] top-2.5 bottom-2.5 w-0.5 bg-border/60" />
+                  <ol className="space-y-0 relative">
+                    {auditLogs.map((log: any, i: number) => {
+                      const meta = TENDER_EVENT_META[log.event] ?? TENDER_EVENT_META.created;
+                      const Icon = meta.icon;
+                      const isLast = i === auditLogs.length - 1;
+                      return (
+                        <li key={log.id} className={cn("relative flex gap-4", !isLast && "pb-5")}>
+                          <div className={cn("relative z-10 mt-0.5 h-5 w-5 rounded-full flex items-center justify-center shrink-0 ring-2 ring-card", meta.color)}>
+                            <Icon className="h-3 w-3" />
+                          </div>
+                          <div className="flex-1 min-w-0 pt-0.5">
+                            <div className="text-xs font-bold text-foreground">{meta.label}</div>
+                            <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-foreground mt-0.5">
+                              <span className="font-semibold text-foreground/80">{log.actor?.full_name ?? "System"}</span>
+                              <span>·</span>
+                              <span>{log.created_at ? new Date(log.created_at).toLocaleString() : "—"}</span>
+                            </div>
+                            {log.description && (
+                              <div className="text-[11px] text-foreground italic mt-1.5 bg-muted/20 border border-border/40 p-2 rounded-lg">"{log.description}"</div>
+                            )}
+                            {(log.device_name || log.device_ip) && (
+                              <div className="flex items-center gap-1.5 text-[9px] text-foreground/80 mt-1.5 font-mono">
+                                <Monitor className="h-3.5 w-3.5" />
+                                <span>{log.device_name ?? "Client Device"}</span>
+                                {log.device_ip && <span className="text-foreground/70">· {log.device_ip}</span>}
+                              </div>
+                            )}
+                            {log.meta?.cs_id && (
+                              <Link href={`/app/cs/${log.meta.cs_id}`} className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-accent hover:underline mt-1.5">
+                                View CS <ArrowLeft className="h-3 w-3 rotate-180" />
+                              </Link>
+                            )}
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                </div>
+              )}
+            </div>
+          </div>
         </div>
 
         {/* Right Section */}
@@ -504,9 +777,38 @@ export default function TenderShow({ tender, vendors, bids, cs, categories }: an
                 <div>
                   <div className="text-[10px] text-foreground/60 font-semibold uppercase tracking-wide">Bid Value</div>
                   <div className="text-xs font-semibold text-foreground mt-0.5 font-mono">{bidSym(viewBidItems)}{Number(viewBidItems.total_price).toLocaleString()}</div>
-                  {viewBidItems.document_path && <div className="text-[10px] text-accent font-semibold mt-0.5">Document attached</div>}
+                  {(viewBidItems.attachments ?? []).length > 0 && (
+                    <div className="text-[10px] text-accent font-semibold mt-0.5">{viewBidItems.attachments.length} document(s) attached</div>
+                  )}
+                  {(viewBidItems.attachments ?? []).length === 0 && viewBidItems.document_path && (
+                    <div className="text-[10px] text-accent font-semibold mt-0.5">Document attached</div>
+                  )}
                 </div>
               </div>
+
+              {(viewBidItems.attachments ?? []).length > 0 && (
+                <div className="mt-4 pt-3 border-t border-border/40">
+                  <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-foreground/70 mb-2">
+                    <Paperclip className="h-3.5 w-3.5 text-accent" /> Submitted documents ({viewBidItems.attachments.length})
+                  </div>
+                  <div className="grid sm:grid-cols-2 gap-2">
+                    {viewBidItems.attachments.map((a: any) => (
+                      <a
+                        key={a.id}
+                        href={`/app/bids/${viewBidItems.id}/attachments/${a.id}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex items-center gap-2 rounded-lg border border-border/50 bg-card px-3 py-2 hover:border-accent/40 transition-colors"
+                      >
+                        <FileText className="h-3.5 w-3.5 text-primary shrink-0" />
+                        <span className="text-xs text-foreground truncate flex-1">{a.original_name}</span>
+                        <span className="text-[10px] text-foreground/50 whitespace-nowrap">{fileSizeLabel(a.file_size)}</span>
+                        <ExternalLink className="h-3 w-3 text-foreground/40 shrink-0" />
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>

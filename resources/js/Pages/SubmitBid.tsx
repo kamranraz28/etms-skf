@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useRef, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -6,9 +6,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Head, router } from "@inertiajs/react";
-import { ArrowLeft, Gavel, Building2, FileText } from "lucide-react";
-import { useState } from "react";
+import { ArrowLeft, Gavel, Building2, FileText, Paperclip, X } from "lucide-react";
 import { useSweetAlert } from "@/components/ui/extended/SweetAlert";
+import { amountInWords } from "@/lib/numberToWords";
+
+const ATTACHMENT_EXT = /\.(pdf|jpe?g|png|webp|docx?|xlsx?)$/i;
+const ATTACHMENT_MAX = 10 * 1024 * 1024;
+const ATTACHMENT_TOTAL_MAX = 40 * 1024 * 1024;
 
 export default function SubmitBid({ tender, vendor }: any) {
   const allItems = (tender.pr?.items ?? []) as any[];
@@ -37,9 +41,39 @@ export default function SubmitBid({ tender, vendor }: any) {
   const [prices, setPrices] = useState<Record<string, string>>({});
   const [remarks, setRemarks] = useState<Record<string, string>>({});
   const [notes, setNotes] = useState("");
-  const [file, setFile] = useState<File | null>(null);
+  const [files, setFiles] = useState<File[]>([]);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const sa = useSweetAlert();
   const [submitting, setSubmitting] = useState(false);
+
+  const fileSizeLabel = (bytes: number) => {
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  };
+
+  const addFiles = (list: FileList | null) => {
+    if (!list) return;
+    const incoming = Array.from(list);
+    const invalid = incoming.find((f) => !ATTACHMENT_EXT.test(f.name) || f.size > ATTACHMENT_MAX);
+    if (invalid) {
+      sa.alert("Invalid file", `"${invalid.name}" must be a PDF, image, Word or Excel file of 10 MB or less.`, "error");
+      return;
+    }
+    const merged = [...files];
+    incoming.forEach((f) => {
+      if (!merged.some((m) => m.name === f.name && m.size === f.size)) merged.push(f);
+    });
+    if (merged.length > 10) {
+      sa.alert("Too many files", "You can attach at most 10 files.", "warning");
+      return;
+    }
+    if (merged.reduce((sum, f) => sum + f.size, 0) > ATTACHMENT_TOTAL_MAX) {
+      sa.alert("Files too large", "The total size of all attachments must be 40 MB or less.", "error");
+      return;
+    }
+    setFiles(merged);
+  };
   const total = items.reduce((s, it, i) => s + Number(prices[`${it.name}_${i}`] || 0) * it.qty, 0);
   const prCurrency = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -69,6 +103,9 @@ export default function SubmitBid({ tender, vendor }: any) {
     const missingPrices = items.filter((it, i) => !prices[`${it.name}_${i}`] || Number(prices[`${it.name}_${i}`]) < 0);
     if (missingPrices.length > 0) { sa.alert("Prices required", "Enter a unit price (0 or more) for every item.", "error"); return; }
     if (total <= 0) { sa.alert("Empty bid", "Your total bid value must be greater than zero.", "error"); return; }
+    const invalidFile = files.find((f) => !ATTACHMENT_EXT.test(f.name) || f.size > ATTACHMENT_MAX);
+    if (invalidFile) { sa.alert("Invalid file", `"${invalidFile.name}" must be a PDF, image, Word or Excel file of 10 MB or less.`, "error"); return; }
+    if (files.reduce((sum, f) => sum + f.size, 0) > ATTACHMENT_TOTAL_MAX) { sa.alert("Files too large", "The total size of all attachments must be 40 MB or less.", "error"); return; }
     setSubmitting(true);
     const fd = new FormData();
     items.forEach((it, i) => {
@@ -80,13 +117,23 @@ export default function SubmitBid({ tender, vendor }: any) {
       if (remarks[`${it.name}_${i}`]) fd.append(`item_prices[${i}][remarks]`, remarks[`${it.name}_${i}`]);
     });
     if (notes) fd.append("notes", notes);
-    if (file) fd.append("document", file);
+    files.forEach((f, i) => fd.append(`documents[${i}]`, f));
     fd.append("currency", bidCurrency);
-    router.post(`/app/my-tenders/${tender.id}/bid`, fd, {
-      onSuccess: () => sa.alert("Bid submitted", "Your bid has been submitted successfully.", "success"),
-      onError: (e) => sa.alert("Error", Object.values(e).join(", "), "error"),
-      onFinish: () => setSubmitting(false),
-      forceFormData: true,
+    sa.confirmAction(
+      "Submit this bid?",
+      `Total quoted amount: ${bidCurrency} ${grand.toFixed(2)} (${amountInWords(grand, bidCurrency)}) for ${items.length} item(s). After submission your bid is sealed and cannot be changed.`,
+      "Submit bid",
+    ).then((confirmed) => {
+      if (!confirmed) {
+        setSubmitting(false);
+        return;
+      }
+      router.post(`/app/my-tenders/${tender.id}/bid`, fd, {
+        onSuccess: () => sa.alert("Bid submitted", "Your bid has been submitted successfully.", "success"),
+        onError: (e) => sa.alert("Error", Object.values(e).join(", "), "error"),
+        onFinish: () => setSubmitting(false),
+        forceFormData: true,
+      });
     });
   };
 
@@ -171,10 +218,49 @@ export default function SubmitBid({ tender, vendor }: any) {
                 <div className="flex justify-between text-foreground"><span>VAT ({vatRate}%){inclusive ? " included" : ""}</span><span className="font-mono font-semibold">{vatAmt.toFixed(2)} {bidCurrency}</span></div>
                 <div className="flex justify-between text-foreground"><span>TAX ({taxRate}%){inclusive ? " included" : ""}</span><span className="font-mono font-semibold">{taxAmt.toFixed(2)} {bidCurrency}</span></div>
                 <div className="flex justify-between text-foreground font-bold text-base pt-1.5 border-t border-border/40"><span>Grand total</span><span className="font-mono">{grand.toFixed(2)} {bidCurrency}</span></div>
+                <div className="text-[11px] text-foreground/70 italic leading-relaxed pt-1">
+                  In words: {amountInWords(grand, bidCurrency)}
+                </div>
               </div>
-              <div className="space-y-1.5">
-                <Label>Quotation document (optional, PDF)</Label>
-                <Input type="file" accept="application/pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+              <div className="space-y-2">
+                <Label>Quotation documents (optional)</Label>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  multiple
+                  className="hidden"
+                  accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.xls,.xlsx"
+                  onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }}
+                />
+                <div
+                  onClick={() => fileInputRef.current?.click()}
+                  className="rounded-xl border border-dashed border-border/70 bg-muted/10 px-4 py-4 text-center cursor-pointer hover:border-accent/50 hover:bg-accent/[0.03] transition-colors"
+                >
+                  <Paperclip className="h-5 w-5 text-foreground/40 mx-auto mb-1" />
+                  <div className="text-xs font-semibold text-foreground">Click to attach quotation / supporting files</div>
+                  <div className="text-[10px] text-foreground/60 mt-0.5">PDF, image, Word or Excel · 10 MB each · 40 MB total · up to 10 files</div>
+                </div>
+                {files.length > 0 && (
+                  <div className="space-y-2">
+                    {files.map((f, i) => (
+                      <div key={`${f.name}-${i}`} className="flex items-center justify-between gap-2 rounded-lg border border-border/50 bg-card px-3 py-2">
+                        <div className="min-w-0 flex items-center gap-2">
+                          <FileText className="h-3.5 w-3.5 text-primary shrink-0" />
+                          <span className="text-xs font-medium text-foreground truncate">{f.name}</span>
+                          <span className="text-[10px] text-foreground/60 whitespace-nowrap">{fileSizeLabel(f.size)}</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setFiles((prev) => prev.filter((_, idx) => idx !== i))}
+                          className="h-6 w-6 rounded-md flex items-center justify-center text-foreground/50 hover:text-destructive hover:bg-destructive/10"
+                          title="Remove file"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
               <div className="space-y-1.5">
                 <Label>Notes</Label>

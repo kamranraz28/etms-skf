@@ -11,6 +11,7 @@ use App\Models\Tender;
 use App\Models\User;
 use App\Notifications\PriceOfferResponded;
 use App\Notifications\SettledPriceOffered;
+use App\Support\TenderAudit;
 use Illuminate\Http\Request;
 
 class NegotiationController extends Controller
@@ -78,6 +79,12 @@ class NegotiationController extends Controller
             }
         }
 
+        TenderAudit::log($tender, 'settlement_offer_sent', 'Settled price offer sent to ' . ($bid->vendor?->name ?? 'vendor') . ' for ' . count($data['offers']) . ' item(s)', $r, [
+            'bid_id' => $bid->id,
+            'vendor_id' => $bid->vendor_id,
+            'offers' => $data['offers'],
+        ]);
+
         return back()->with('success', "Settled price offer(s) sent to vendor. ($created new)");
     }
 
@@ -91,6 +98,15 @@ class NegotiationController extends Controller
         $this->propagateToCs($negotiation->bid, $negotiation->item_name, $negotiation->item_index);
 
         $this->notifyStaff($negotiation);
+
+        if ($negotiation->tender) {
+            TenderAudit::log($negotiation->tender, 'settlement_response', 'Vendor ' . ($negotiation->bid->vendor?->name ?? '') . ' accepted the settled price for "' . $negotiation->item_name . '"', $r, [
+                'negotiation_id' => $negotiation->id,
+                'response' => 'accepted',
+                'price' => (float) $negotiation->offered_price,
+            ]);
+        }
+
         return back()->with('success', 'Offer accepted. Your bid price has been updated.');
     }
 
@@ -106,6 +122,15 @@ class NegotiationController extends Controller
         ]);
 
         $this->notifyStaff($negotiation);
+
+        if ($negotiation->tender) {
+            TenderAudit::log($negotiation->tender, 'settlement_response', 'Vendor ' . ($negotiation->bid->vendor?->name ?? '') . ' denied the settled price for "' . $negotiation->item_name . '"', $r, [
+                'negotiation_id' => $negotiation->id,
+                'response' => 'rejected',
+                'price' => (float) $negotiation->offered_price,
+            ]);
+        }
+
         return back()->with('success', 'Offer denied. Your original bid price stays unchanged.');
     }
 
@@ -129,6 +154,15 @@ class NegotiationController extends Controller
         $this->propagateToCs($negotiation->bid, $negotiation->item_name, $negotiation->item_index);
 
         $this->notifyStaff($negotiation);
+
+        if ($negotiation->tender) {
+            TenderAudit::log($negotiation->tender, 'settlement_response', 'Vendor ' . ($negotiation->bid->vendor?->name ?? '') . ' sent a counter offer of ' . $data['counter_price'] . ' for "' . $negotiation->item_name . '"', $r, [
+                'negotiation_id' => $negotiation->id,
+                'response' => 'counter',
+                'price' => (float) $data['counter_price'],
+            ]);
+        }
+
         return back()->with('success', 'Counter offer submitted. Your bid price has been updated.');
     }
 

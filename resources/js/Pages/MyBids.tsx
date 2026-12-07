@@ -3,6 +3,7 @@ import { AppShell } from "@/components/AppShell";
 import { PageHeader } from "@/components/PageHeader";
 import { StatusBadge } from "@/components/StatusBadge";
 import { DataTable, Column } from "@/components/ui/DataTable";
+import { amountInWords } from "@/lib/numberToWords";
 import { Handshake } from "lucide-react";
 
 export default function MyBids({ bids }: any) {
@@ -11,7 +12,14 @@ export default function MyBids({ bids }: any) {
   const columns: Column[] = [
     { key: "tender_number", label: "Tender #", sortable: true, render: (r) => <span className="font-mono text-xs whitespace-nowrap">{r.tender?.tender_number}</span> },
     { key: "title", label: "Title", sortable: true, render: (r) => <span className="min-w-0 max-w-[200px] truncate block font-medium">{r.tender?.title}</span> },
-    { key: "total_price", label: "Total", sortable: true, className: "text-right", render: (r) => <span className="font-mono whitespace-nowrap">{Number(r.total_price).toLocaleString()}</span> },
+    { key: "total_price", label: "Total", sortable: true, className: "text-right", render: (r) => (
+      <div className="text-right max-w-[260px] ml-auto">
+        <div className="font-mono whitespace-nowrap">{Number(r.total_price).toLocaleString()}</div>
+        <div className="text-[9px] text-foreground/60 italic leading-tight whitespace-normal">
+          {amountInWords(Number(r.total_price), r.currency ?? "BDT")}
+        </div>
+      </div>
+    ) },
     { key: "currency", label: "Currency", sortable: true, render: (r) => <span className="text-xs whitespace-nowrap">{r.currency}</span> },
     { key: "submitted_at", label: "Submitted", sortable: true, render: (r) => <span className="text-xs text-foreground whitespace-nowrap">{new Date(r.submitted_at).toLocaleString()}</span> },
     { key: "tender_status", label: "Tender", sortable: false, render: (r) => r.tender?.status ? <StatusBadge status={r.tender.status} /> : null },

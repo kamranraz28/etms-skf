@@ -44,4 +44,34 @@ return [
             'payment_terms' => env('SAP_VENDOR_PAYMENT_TERMS', 'Z030'),
         ],
     ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Transcom API Hub (outbound ETMS -> SAP)
+    |--------------------------------------------------------------------------
+    | Outbound Vendor / RFQ calls are sent through the API Hub. The Hub
+    | authenticates ETMS with get_token and forwards each push_data request
+    | to skf_sap using the apiName configured for the operation.
+    */
+    'apihub' => [
+        'base_url' => env('APIHUB_BASE_URL', 'https://apihub.transcombd.com/service'),
+        'username' => env('APIHUB_USERNAME', 'e_tender'),
+        'password' => env('APIHUB_PASSWORD'),
+        'sender' => env('APIHUB_SENDER', 'e_tender'),
+        'receiver' => env('APIHUB_RECEIVER', 'skf_sap'),
+        // Hub routing values (confirm with the client if they differ).
+        'company_id' => env('APIHUB_COMPANY_ID', 'BLL'),
+        'object' => env('APIHUB_OBJECT', 'collection'),
+        'use_dev' => filter_var(env('APIHUB_USE_DEV', false), FILTER_VALIDATE_BOOLEAN),
+        'verify_ssl' => filter_var(env('APIHUB_VERIFY_SSL', true), FILTER_VALIDATE_BOOLEAN),
+        'timeout' => (int) env('APIHUB_TIMEOUT', 30),
+
+        // [production apiName, dev apiName] from docs/Api name.xlsx.
+        'api_names' => [
+            'vendor_create' => ['Create_VendorInbound_API', 'Create_VendorInbound_API_dev'],
+            'rfq_create' => ['eTender_Create_RFQ__Inbound_API', 'eTender_Create_RFQ__Inbound_API_dev'],
+            'rfq_maintain' => ['eTender_Maintain_RFQ__Inbound_API', 'eTender_Maintain_RFQ__Inbound_API_dev'],
+            'po_create' => ['eTender_Create_PO_Inbound_API_', 'eTender_Create_PO_Inbound_API__dev'],
+        ],
+    ],
 ];

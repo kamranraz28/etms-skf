@@ -2,9 +2,12 @@
 namespace App\Http\Controllers;
 
 use App\Models\Bid;
+use App\Models\BidAttachment;
 use App\Models\Tender;
 use App\Models\Vendor;
+use App\Support\AttachmentStream;
 use App\Support\DeviceInfo;
+use App\Support\TenderAudit;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -47,7 +50,7 @@ class BidController extends Controller {
             abort(403, 'You can only view your own bids.');
         }
         $bid->load([
-            'tender.pr', 'vendor', 'negotiations',
+            'tender.pr', 'vendor', 'negotiations', 'attachments',
             'csItems.cs:id,status',
         ]);
         // Budget stays in-house: never expose per-item estimates to vendors
@@ -58,7 +61,16 @@ class BidController extends Controller {
                 'unit' => $it['unit'] ?? null,
             ])->all();
         }
-        return Inertia::render('MyBidDetail', ['bid' => $bid]);
+        $attachments = $bid->attachments->map(fn ($a) => [
+            'id' => $a->id,
+            'name' => $a->original_name,
+            'mime_type' => $a->mime_type,
+            'file_size' => $a->file_size,
+            'created_at' => $a->created_at?->toIso8601String(),
+            'url' => route('app.my-bids.attachments', ['bid' => $bid->id, 'attachment' => $a->id]),
+            'download_url' => route('app.my-bids.attachments', ['bid' => $bid->id, 'attachment' => $a->id, 'download' => 1]),
+        ])->values();
+        return Inertia::render('MyBidDetail', ['bid' => $bid, 'attachments' => $attachments]);
     }
 
     public function create(Request $r, Tender $tender) {
@@ -106,7 +118,24 @@ class BidController extends Controller {
             'currency' => 'nullable|string|in:BDT,USD,EUR,GBP,INR',
             'notes' => 'nullable|string',
             'document' => 'nullable|file|mimes:pdf|max:10240',
+            'documents' => 'nullable|array|max:10',
+            'documents.*' => 'file|mimes:pdf,jpg,jpeg,png,webp,doc,docx,xls,xlsx|max:10240',
         ]);
+
+        $uploadFiles = [];
+        if ($r->hasFile('document')) {
+            $uploadFiles[] = $r->file('document');
+        }
+        foreach ((array) $r->file('documents', []) as $file) {
+            if ($file) {
+                $uploadFiles[] = $file;
+            }
+        }
+        if (collect($uploadFiles)->sum(fn ($f) => $f->getSize()) > 40 * 1024 * 1024) {
+            throw ValidationException::withMessages([
+                'documents' => 'The total upload size must be 40 MB or less.',
+            ]);
+        }
 
         // Resolve each quoted row to a stable PR item index (name fallback for older clients)
         $tender->load('itemCategories');
@@ -157,12 +186,8 @@ class BidController extends Controller {
         // VAT mode is tender-wise: every bid follows the tender's selection
         $inclusive = (bool) $tender->vat_inclusive;
 
-        $path = null;
-        if ($r->hasFile('document')) {
-            $path = $r->file('document')->store('bid-docs', 'public');
-        }
         try {
-            Bid::create([
+            $bid = Bid::create([
                 'tender_id' => $tender->id,
                 'vendor_id' => $vendor->id,
                 'submitted_by' => $r->user()->id,
@@ -171,7 +196,7 @@ class BidController extends Controller {
                 'price_includes_tax' => $inclusive,
                 'item_prices' => $itemPrices,
                 'notes' => $data['notes'] ?? null,
-                'document_path' => $path,
+                'document_path' => null,
                 'submitted_at' => now(),
                 ...DeviceInfo::capture($r),
             ]);
@@ -184,6 +209,36 @@ class BidController extends Controller {
             }
             throw $e;
         }
+
+        $uploads = $uploadFiles;
+        $storedFiles = [];
+        $firstStored = null;
+        foreach ($uploads as $file) {
+            $stored = $file->store('bid-docs', 'public');
+            if ($firstStored === null) {
+                $firstStored = $stored;
+            }
+            $bid->attachments()->create([
+                'original_name' => $file->getClientOriginalName(),
+                'stored_path' => $stored,
+                'mime_type' => $file->getMimeType(),
+                'file_size' => $file->getSize(),
+            ]);
+            $storedFiles[] = $file->getClientOriginalName();
+        }
+        // Keep the legacy single-document pointer working for older consumers.
+        if ($firstStored !== null) {
+            $bid->update(['document_path' => $firstStored]);
+        }
+
+        TenderAudit::log($tender, 'bid_submitted', 'Bid submitted by ' . $vendor->name . ' (' . count($itemPrices) . ' item(s))', $r, [
+            'bid_id' => $bid->id,
+            'vendor_id' => $vendor->id,
+            'vendor' => $vendor->name,
+            'items' => count($itemPrices),
+            'document' => (bool) $firstStored,
+            'attachments' => count($storedFiles),
+        ]);
         return redirect()->route('app.my-bids')->with('success', 'Bid submitted');
     }
 
@@ -193,5 +248,20 @@ class BidController extends Controller {
         }
         abort_unless($bid->document_path && Storage::disk('public')->exists($bid->document_path), 404);
         return Storage::disk('public')->download($bid->document_path);
+    }
+
+    /** Vendor downloads one of their own bid attachments. */
+    public function attachment(Request $r, Bid $bid, BidAttachment $attachment) {
+        $vendor = Vendor::where('user_id', $r->user()->id)->firstOrFail();
+        abort_unless($bid->vendor_id === $vendor->id, 403);
+        abort_unless($attachment->bid_id === $bid->id, 404);
+        return AttachmentStream::response($r, $attachment->stored_path, $attachment->original_name);
+    }
+
+    /** Staff preview/download of a bid attachment after the tender is closed. */
+    public function staffAttachment(Request $r, Bid $bid, BidAttachment $attachment) {
+        abort_if($bid->tender && $bid->tender->status === 'open', 403, 'Bid attachments are sealed until the tender is closed.');
+        abort_unless($attachment->bid_id === $bid->id, 404);
+        return AttachmentStream::response($r, $attachment->stored_path, $attachment->original_name);
     }
 }

@@ -5,14 +5,19 @@ use App\Events\TenderCreated;
 use App\Models\Pr;
 use App\Models\PrItemAssignment;
 use App\Models\Tender;
+use App\Models\TenderAttachment;
 use App\Models\TenderItemCategory;
 use App\Models\TenderVendor;
 use App\Models\Vendor;
 use App\Models\VendorCategory;
 use App\Models\Bid;
 use App\Services\CsGenerator;
+use App\Support\AttachmentStream;
 use App\Support\CsAudit;
+use App\Support\TenderAudit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class TenderController extends Controller {
@@ -113,13 +118,18 @@ class TenderController extends Controller {
         $pr->update(['status' => $assignedCount >= $totalItems ? 'tendered' : 'tendered']);
 
         TenderCreated::dispatch($tender);
+        TenderAudit::log($tender, 'created', 'Tender opened for bidding', $r, [
+            'pr_id' => $pr->id,
+            'deadline' => $tender->deadline?->toIso8601String(),
+            'vendors' => count($vendorIds),
+        ]);
         return redirect()->route('app.tenders.show', $tender)->with('success', 'Tender created');
     }
 
     public function show(Tender $tender) {
         $tender->load('pr', 'itemCategories.vendorCategory');
         $vendors = $tender->vendors()->select(['vendors.id','name','email','erp_code','status'])->with('categories:id,name')->get();
-        $bids = Bid::with('vendor:id,name,erp_code', 'negotiations', 'submittedBy:id,full_name,email')
+        $bids = Bid::with('vendor:id,name,erp_code', 'negotiations', 'submittedBy:id,full_name,email', 'attachments')
             ->where('tender_id', $tender->id)
             ->orderBy('total_price')->get();
         if ($tender->status === 'open') {
@@ -133,13 +143,26 @@ class TenderController extends Controller {
                     'unit' => $it['unit'] ?? null,
                 ])->all();
                 $bid->setRelation('negotiations', collect());
+                $bid->setRelation('attachments', collect());
                 $bid->document_path = null;
             });
         }
         $cs = $tender->cs;
         $categories = VendorCategory::with('vendors:id,name,email,erp_code,status')
             ->orderBy('name')->get();
-        return Inertia::render('Tenders/Show', compact('tender', 'vendors', 'bids', 'cs', 'categories'));
+        $auditLogs = $tender->auditLogs()->with('actor:id,full_name')->orderBy('created_at')->get();
+        $attachments = $tender->attachments()->with('uploader:id,full_name')->orderByDesc('created_at')->get()
+            ->map(fn ($a) => [
+                'id' => $a->id,
+                'name' => $a->original_name,
+                'mime_type' => $a->mime_type,
+                'file_size' => $a->file_size,
+                'uploaded_by' => $a->uploader?->full_name,
+                'created_at' => $a->created_at?->toIso8601String(),
+                'url' => route('app.tenders.attachments.show', ['tender' => $tender->id, 'attachment' => $a->id]),
+                'download_url' => route('app.tenders.attachments.show', ['tender' => $tender->id, 'attachment' => $a->id, 'download' => 1]),
+            ])->values();
+        return Inertia::render('Tenders/Show', compact('tender', 'vendors', 'bids', 'cs', 'categories', 'auditLogs', 'attachments'));
     }
 
     public function inviteVendors(Request $r, Tender $tender) {
@@ -178,6 +201,11 @@ class TenderController extends Controller {
             }
         }
 
+        TenderAudit::log($tender, 'vendors_invited', "$added vendor(s) invited", $r, [
+            'added' => $added,
+            'categories' => $catIds,
+        ]);
+
         return back()->with('success', "$added vendor(s) invited.");
     }
 
@@ -186,13 +214,67 @@ class TenderController extends Controller {
             return back()->with('error', 'Can only update deadline for open tenders.');
 
         $data = $r->validate(['deadline' => 'required|date|after:now']);
+        $old = $tender->deadline?->toDateTimeString();
         $tender->update(['deadline' => $data['deadline']]);
+        TenderAudit::log($tender, 'deadline_updated', 'Deadline changed from ' . ($old ?? '—') . ' to ' . ($tender->fresh()->deadline?->toDateTimeString() ?? $data['deadline']), $r, [
+            'old' => $old,
+            'new' => $data['deadline'],
+        ]);
         return back()->with('success', 'Deadline updated');
     }
 
-    public function close(Tender $tender) {
+    public function close(Request $r, Tender $tender) {
         $tender->update(['status' => 'closed']);
+        TenderAudit::log($tender, 'closed', 'Tender closed — sealed bids opened', $r);
         return back()->with('success', 'Tender closed');
+    }
+
+    public function storeAttachment(Request $r, Tender $tender) {
+        $data = $r->validate([
+            'files' => 'required|array|min:1|max:10',
+            'files.*' => 'file|mimes:pdf,jpg,jpeg,png,webp,doc,docx,xls,xlsx|max:10240',
+        ]);
+
+        $totalSize = collect($data['files'])->sum(fn ($f) => $f->getSize());
+        if ($totalSize > 40 * 1024 * 1024) {
+            throw ValidationException::withMessages([
+                'files' => 'The total upload size must be 40 MB or less.',
+            ]);
+        }
+
+        $created = 0;
+        foreach ($data['files'] as $file) {
+            $path = $file->store('tender-attachments/' . $tender->id, 'public');
+            $tender->attachments()->create([
+                'uploaded_by' => $r->user()->id,
+                'original_name' => $file->getClientOriginalName(),
+                'stored_path' => $path,
+                'mime_type' => $file->getMimeType(),
+                'file_size' => $file->getSize(),
+            ]);
+            $created++;
+        }
+
+        TenderAudit::log($tender, 'attachment_added', "$created tender attachment(s) uploaded", $r, [
+            'count' => $created,
+            'files' => collect($data['files'])->map(fn ($f) => $f->getClientOriginalName())->all(),
+        ]);
+
+        return back()->with('success', "$created attachment(s) uploaded.");
+    }
+
+    public function destroyAttachment(Request $r, Tender $tender, TenderAttachment $attachment) {
+        abort_unless($attachment->tender_id === $tender->id, 404);
+        $name = $attachment->original_name;
+        Storage::disk('public')->delete($attachment->stored_path);
+        $attachment->delete();
+        TenderAudit::log($tender, 'attachment_removed', "Tender attachment removed: $name", $r, ['name' => $name]);
+        return back()->with('success', 'Attachment removed.');
+    }
+
+    public function attachment(Request $r, Tender $tender, TenderAttachment $attachment) {
+        abort_unless($attachment->tender_id === $tender->id, 404);
+        return AttachmentStream::response($r, $attachment->stored_path, $attachment->original_name);
     }
 
     public function generateCs(Request $r, Tender $tender, CsGenerator $gen) {
@@ -205,6 +287,7 @@ class TenderController extends Controller {
         }
         $cs = $gen->generate($tender, $r->user()->id);
         CsAudit::log($cs, 'generated', 'Comparative statement generated from tender ' . $tender->tender_number, $r, ['tender_id' => $tender->id]);
+        TenderAudit::log($tender, 'cs_generated', 'Draft comparative statement CS-' . $cs->id . ' generated', $r, ['cs_id' => $cs->id]);
         return redirect()->route('app.cs.show', $cs)->with('success', 'CS generated');
     }
 }

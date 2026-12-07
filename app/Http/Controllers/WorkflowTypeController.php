@@ -25,13 +25,18 @@ class WorkflowTypeController extends Controller
         $data = $r->validate([
             'name' => 'required|string|max:255|unique:workflow_types,name',
             'description' => 'nullable|string',
+            'module' => 'required|in:cs,vendor',
             'steps' => 'required|array|min:1',
             'steps.*.step_name' => 'required|string|max:255',
             'steps.*.label' => 'required|string|max:255',
             'steps.*.role_name' => 'required|string|max:255',
         ]);
 
-        $type = WorkflowType::create(['name' => $data['name'], 'description' => $data['description'] ?? null]);
+        $type = WorkflowType::create([
+            'name' => $data['name'],
+            'description' => $data['description'] ?? null,
+            'module' => $data['module'],
+        ]);
 
         foreach ($data['steps'] as $i => $step) {
             WorkflowStep::create([
@@ -51,13 +56,18 @@ class WorkflowTypeController extends Controller
         $data = $r->validate([
             'name' => 'required|string|max:255|unique:workflow_types,name,' . $workflowType->id,
             'description' => 'nullable|string',
+            'module' => 'required|in:cs,vendor',
             'steps' => 'required|array|min:1',
             'steps.*.step_name' => 'required|string|max:255',
             'steps.*.label' => 'required|string|max:255',
             'steps.*.role_name' => 'required|string|max:255',
         ]);
 
-        $workflowType->update(['name' => $data['name'], 'description' => $data['description'] ?? null]);
+        $workflowType->update([
+            'name' => $data['name'],
+            'description' => $data['description'] ?? null,
+            'module' => $data['module'],
+        ]);
 
         // Delete old steps and recreate
         $workflowType->steps()->delete();

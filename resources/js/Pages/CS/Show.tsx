@@ -9,7 +9,7 @@ import { cn, currencySymbol } from "@/lib/utils";
 import { PageSharedProps } from "@/lib/types";
 import { usePermissions } from "@/lib/permissions";
 import { Head, router, usePage } from "@inertiajs/react";
-import { ArrowLeft, CheckCircle2, Download, Send, Upload, XCircle, Scale, FileText, UserCheck, Workflow, RefreshCw, Wand2, Save, Monitor, ShieldCheck, HelpCircle, TriangleAlert } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Download, Send, Upload, XCircle, Scale, FileText, FileImage, FileSpreadsheet, Paperclip, Eye, ExternalLink, X, Search, MessageSquare, History, Table2, ArrowUpRight, ArrowDownRight, Minus, UserCheck, Workflow, RefreshCw, Wand2, Save, Monitor, ShieldCheck, HelpCircle, TriangleAlert } from "lucide-react";
 import { useMemo, useState } from "react";
 
 const EVENT_META: Record<string, { label: string; icon: any; color: string }> = {
@@ -20,10 +20,11 @@ const EVENT_META: Record<string, { label: string; icon: any; color: string }> = 
   approved: { label: "Approval Step Approved", icon: CheckCircle2, color: "bg-success/20 ring-success/30 text-success" },
   rejected: { label: "Approval Step Rejected", icon: XCircle, color: "bg-destructive/20 ring-destructive/30 text-destructive" },
   re_tendered: { label: "Re-Tender Requested", icon: RefreshCw, color: "bg-info/20 ring-info/30 text-info" },
+  remarks_updated: { label: "Remarks Updated", icon: MessageSquare, color: "bg-primary/15 ring-primary/30 text-primary" },
 };
 
 export default function CSShow({
-  cs, items, selections, approvals, erpLogs, prItems, workflowTypes, sapRfqs,
+  cs, items, selections, approvals, erpLogs, prItems, workflowTypes, sapRfqs, attachments = [], negotiations = [],
 }: any) {
   const { props } = usePage<PageSharedProps>();
   const permissions = usePermissions();
@@ -33,7 +34,170 @@ export default function CSShow({
   const [comment, setComment] = useState("");
   const [selectedWf, setSelectedWf] = useState("");
   const [savingAwards, setSavingAwards] = useState<Record<number, boolean>>({});
+  const [attachmentsOpen, setAttachmentsOpen] = useState(false);
+  const [attachmentTab, setAttachmentTab] = useState<"all" | "tender" | "vendor">("all");
+  const [attachmentQuery, setAttachmentQuery] = useState("");
+  const [attachmentPreview, setAttachmentPreview] = useState<any>(null);
+  const [remarks, setRemarks] = useState(cs.remarks ?? "");
+  const [savingRemarks, setSavingRemarks] = useState(false);
+  const [previousOpen, setPreviousOpen] = useState(false);
+  const [previousLoading, setPreviousLoading] = useState(false);
+  const [previousData, setPreviousData] = useState<any>(null);
+  const [previousQuery, setPreviousQuery] = useState("");
+  const [bidSummaryOpen, setBidSummaryOpen] = useState(false);
   const sa = useSweetAlert();
+
+  const saveRemarks = () => {
+    if (remarks.length > 5000) {
+      sa.alert("Too long", "Remarks cannot exceed 5,000 characters.", "error");
+      return;
+    }
+    setSavingRemarks(true);
+    router.post(`/app/cs/${cs.id}/remarks`, { remarks }, {
+      preserveScroll: true,
+      onSuccess: () => sa.alert("Saved", "CS remarks saved.", "success"),
+      onError: (e: any) => sa.alert("Error", Object.values(e).join(", "), "error"),
+      onFinish: () => setSavingRemarks(false),
+    });
+  };
+
+  const openPreviousPrices = async () => {
+    setPreviousOpen(true);
+    setPreviousQuery("");
+    if (previousData) return;
+    setPreviousLoading(true);
+    try {
+      const res = await fetch(`/app/cs/${cs.id}/previous-prices`, {
+        headers: { Accept: "application/json" },
+        credentials: "same-origin",
+      });
+      if (!res.ok) throw new Error(String(res.status));
+      setPreviousData(await res.json());
+    } catch {
+      sa.alert("Error", "Could not load previous purchase prices.", "error");
+      setPreviousOpen(false);
+    } finally {
+      setPreviousLoading(false);
+    }
+  };
+
+  const previousRows = useMemo(() => {
+    const rows = previousData?.items ?? [];
+    const q = previousQuery.trim().toLowerCase();
+    if (!q) return rows;
+    return rows.filter((r: any) =>
+      [r.name, r.material_code, r.previous?.po_number, r.previous?.vendor, r.current_lowest?.vendor, r.awarded?.vendor]
+        .filter((v) => v !== null && v !== undefined)
+        .some((v: any) => String(v).toLowerCase().includes(q))
+    );
+  }, [previousData, previousQuery]);
+
+  const priceText = (p: any) => p ? `${currencySymbol(p.currency)}${Number(p.unit_price).toLocaleString()}` : "—";
+
+  const bidSummary = useMemo(() => {
+    const vendorMap = new Map<number, any>();
+    (items ?? []).forEach((r: any) => {
+      if (r.vendor && !vendorMap.has(r.vendor_id)) vendorMap.set(r.vendor_id, r.vendor);
+    });
+    (selections ?? []).forEach((s: any) => {
+      if (s.vendor && !vendorMap.has(s.vendor_id)) vendorMap.set(s.vendor_id, s.vendor);
+    });
+    const vendors = Array.from(vendorMap.values());
+    const byKey: Record<string, any> = {};
+    (selections ?? []).forEach((s: any) => { byKey[`${s.item_index}-${s.vendor_id}`] = s; });
+
+    const rows = (prItems ?? []).map((item: any, idx: number) => {
+      const rowCurrency = item.currency || "BDT";
+      const cells = vendors.map((v: any) => byKey[`${idx}-${v.id}`] ?? null);
+      const priced = cells
+        .map((cell: any, i: number) => cell ? {
+          sel: cell,
+          vendor: vendors[i],
+          price: Number(cell.unit_price),
+          currency: cell.bid?.currency ?? rowCurrency,
+        } : null)
+        .filter((x: any) => x && x.price > 0)
+        .sort((a: any, b: any) => a.price - b.price);
+      const lowest = priced[0] ?? null;
+      const appx = item.approximate_price !== null && item.approximate_price !== undefined
+        ? Number(item.approximate_price) : null;
+      const sameCurrency = !lowest || lowest.currency === rowCurrency;
+      const excess = lowest && appx !== null && sameCurrency && lowest.price > appx
+        ? lowest.price - appx : null;
+
+      const awarded = (selections ?? [])
+        .filter((s: any) => Number(s.item_index) === idx && s.selected)
+        .sort((a: any, b: any) => Number(a.unit_price) - Number(b.unit_price))[0];
+      const targetVendorId = awarded?.vendor_id ?? lowest?.vendor?.id;
+
+      let settled: any = null;
+      if (targetVendorId !== undefined && targetVendorId !== null) {
+        const candidates = (negotiations ?? []).filter((n: any) =>
+          Number(n.item_index) === idx
+          && Number(n.vendor_id) === Number(targetVendorId)
+          && (n.status === "accepted" || n.status === "counter")
+        );
+        const neg = candidates[candidates.length - 1];
+        if (neg) {
+          settled = {
+            price: neg.status === "accepted" ? Number(neg.offered_price) : Number(neg.counter_price),
+            status: neg.status,
+            currency: awarded?.bid?.currency ?? lowest?.currency ?? rowCurrency,
+          };
+        }
+      }
+
+      return { idx, item, rowCurrency, cells, lowest, appx, excess, settled };
+    });
+
+    return { vendors, rows };
+  }, [items, selections, prItems, negotiations]);
+
+  const fmtMoney = (amount: number | null | undefined, currency: string) =>
+    amount === null || amount === undefined
+      ? "—"
+      : `${currencySymbol(currency)}${Number(amount).toLocaleString()}`;
+
+  const openAttachments = () => {
+    setAttachmentTab("all");
+    setAttachmentQuery("");
+    setAttachmentPreview(null);
+    setAttachmentsOpen(true);
+  };
+
+  const attachmentCounts = useMemo(() => ({
+    all: attachments.length,
+    tender: attachments.filter((a: any) => a.source === "tender").length,
+    bid: attachments.filter((a: any) => a.source === "bid").length,
+  }), [attachments]);
+
+  const filteredAttachments = useMemo(() => {
+    const q = attachmentQuery.trim().toLowerCase();
+    return attachments.filter((a: any) => {
+      if (attachmentTab === "tender" && a.source !== "tender") return false;
+      if (attachmentTab === "vendor" && a.source !== "bid") return false;
+      if (!q) return true;
+      return [a.name, a.vendor, a.uploaded_by, a.vendor_erp]
+        .filter((v) => v !== null && v !== undefined)
+        .some((v: any) => String(v).toLowerCase().includes(q));
+    });
+  }, [attachments, attachmentTab, attachmentQuery]);
+
+  const fileSizeLabel = (bytes: number | null | undefined) => {
+    if (!bytes) return "—";
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  };
+
+  const attachmentIcon = (mime: string | null | undefined) => {
+    if ((mime ?? "").startsWith("image/")) return FileImage;
+    if ((mime ?? "").includes("spreadsheet") || (mime ?? "").includes("excel")) return FileSpreadsheet;
+    return FileText;
+  };
+
+  const isPdfFile = (a: any) => (a?.mime_type ?? "").includes("pdf") || /\.pdf$/i.test(a?.name ?? "");
+  const isImageFile = (a: any) => (a?.mime_type ?? "").startsWith("image/");
 
   const matrix = useMemo(() => {
     const m: Record<number, any[]> = {};
@@ -263,7 +427,19 @@ export default function CSShow({
               : `All prices are VAT exclusive${Number(cs.tender?.vat_percent ?? 0) > 0 ? ` (+${Number(cs.tender?.vat_percent)}% VAT` : ""}${Number(cs.tender?.tax_percent ?? 0) > 0 ? ` (+${Number(cs.tender?.tax_percent)}% TAX)` : ""}`}
           </p>
         </div>
-        <StatusBadge status={cs.status} className="self-start sm:self-auto" />
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto shrink-0">
+          <Button variant="outline" size="sm" onClick={() => setBidSummaryOpen(true)} className="gap-1.5 h-9">
+            <Table2 className="h-4 w-4" /> Bid Summary
+          </Button>
+          <Button variant="outline" size="sm" onClick={openPreviousPrices} className="gap-1.5 h-9">
+            <History className="h-4 w-4" /> Previous Prices
+          </Button>
+          <Button variant="outline" size="sm" onClick={openAttachments} className="gap-1.5 h-9">
+            <Paperclip className="h-4 w-4" /> Attachments
+            <span className="text-[10px] font-bold bg-primary/10 text-primary px-1.5 py-0.5 rounded-full leading-none">{attachments.length}</span>
+          </Button>
+          <StatusBadge status={cs.status} />
+        </div>
       </div>
 
       {/* Summary counters */}
@@ -417,6 +593,48 @@ export default function CSShow({
                   })}
                 </tbody>
               </table>
+            </div>
+          </div>
+
+          {/* CS Remarks */}
+          <div className="panel">
+            <div className="panel-header">
+              <div className="panel-title">
+                <div className="h-7 w-7 rounded-lg bg-primary/10 flex items-center justify-center text-primary">
+                  <MessageSquare className="h-3.5 w-3.5" />
+                </div>
+                CS Remarks
+              </div>
+              {cs.status === "draft" && canManage ? (
+                <span className="text-[10px] font-bold uppercase tracking-wider text-accent bg-accent/10 px-2 py-0.5 rounded-full border border-accent/15">Editable</span>
+              ) : cs.remarks ? (
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-foreground/60">Read-only</span>
+              ) : null}
+            </div>
+            <div className="p-5 space-y-3">
+              {cs.status === "draft" && canManage ? (
+                <>
+                  <Textarea
+                    rows={4}
+                    maxLength={5000}
+                    value={remarks}
+                    onChange={(e) => setRemarks(e.target.value)}
+                    placeholder="Add pricing observations, vendor clarifications, award justification, or any note for the approvers..."
+                  />
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="text-[10px] text-foreground/60">{remarks.length} / 5,000 characters</div>
+                    <Button size="sm" onClick={saveRemarks} disabled={savingRemarks} className="gap-1.5">
+                      <Save className="h-3.5 w-3.5" /> {savingRemarks ? "Saving…" : "Save remarks"}
+                    </Button>
+                  </div>
+                </>
+              ) : cs.remarks ? (
+                <div className="text-sm text-foreground whitespace-pre-line leading-relaxed bg-muted/20 border border-border/40 rounded-xl p-4">
+                  {cs.remarks}
+                </div>
+              ) : (
+                <div className="text-center py-4 text-xs text-foreground/60">No remarks added.</div>
+              )}
             </div>
           </div>
 
@@ -794,6 +1012,481 @@ export default function CSShow({
           </div>
         </div>
       </div>
+      {attachmentsOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4" onClick={() => setAttachmentsOpen(false)}>
+          <div
+            className="bg-card border border-border/60 rounded-2xl shadow-dialog w-full max-w-6xl h-[86vh] flex flex-col overflow-hidden m-2 animate-scale-in"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div className="flex items-center justify-between gap-3 px-5 sm:px-6 py-4 border-b border-border/40 bg-gradient-to-r from-card to-muted/20 shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="h-8 w-8 rounded-lg bg-primary/10 flex items-center justify-center text-primary shrink-0">
+                  <Paperclip className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-sm font-bold text-foreground truncate">Tender &amp; Vendor Attachments</div>
+                  <div className="text-[10px] text-foreground/60 truncate">
+                    {attachments.length} file(s) · {cs.tender?.tender_number} · {cs.tender?.title}
+                  </div>
+                </div>
+              </div>
+              <button
+                onClick={() => setAttachmentsOpen(false)}
+                className="h-8 w-8 rounded-lg flex items-center justify-center text-foreground hover:bg-muted transition-colors shrink-0"
+                title="Close"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex flex-col md:flex-row flex-1 min-h-0">
+              {/* File list */}
+              <div className="md:w-[44%] border-b md:border-b-0 md:border-r border-border/40 flex flex-col min-h-0">
+                <div className="p-4 space-y-3 border-b border-border/30 shrink-0">
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      { key: "all", label: `All (${attachmentCounts.all})` },
+                      { key: "tender", label: `Tender (${attachmentCounts.tender})` },
+                      { key: "vendor", label: `Vendor (${attachmentCounts.bid})` },
+                    ].map((t) => (
+                      <button
+                        key={t.key}
+                        type="button"
+                        onClick={() => setAttachmentTab(t.key as any)}
+                        className={cn(
+                          "px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-colors",
+                          attachmentTab === t.key
+                            ? "bg-primary text-primary-foreground"
+                            : "bg-muted/50 text-foreground hover:bg-muted",
+                        )}
+                      >
+                        {t.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="relative">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-foreground/40" />
+                    <input
+                      value={attachmentQuery}
+                      onChange={(e) => setAttachmentQuery(e.target.value)}
+                      placeholder="Search file, vendor, uploader..."
+                      className="h-9 w-full rounded-xl border border-border bg-background pl-9 pr-3 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-accent/25"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex-1 overflow-y-auto p-3 space-y-2">
+                  {filteredAttachments.length === 0 ? (
+                    <div className="text-center py-12 text-xs text-foreground/60">No attachments match.</div>
+                  ) : filteredAttachments.map((a: any) => {
+                    const Icon = attachmentIcon(a.mime_type);
+                    const active = attachmentPreview?.id === a.id && attachmentPreview?.source === a.source;
+                    return (
+                      <button
+                        key={`${a.source}-${a.id}`}
+                        type="button"
+                        onClick={() => setAttachmentPreview(a)}
+                        className={cn(
+                          "w-full text-left rounded-xl border px-3 py-2.5 transition-colors",
+                          active
+                            ? "border-accent/50 bg-accent/[0.06]"
+                            : "border-border/50 bg-muted/10 hover:border-accent/30",
+                        )}
+                      >
+                        <div className="flex items-start gap-2.5">
+                          <div className="h-8 w-8 rounded-lg bg-card border border-border/50 flex items-center justify-center shrink-0">
+                            <Icon className="h-4 w-4 text-primary" />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="text-xs font-semibold text-foreground truncate">{a.name}</div>
+                            <div className="text-[10px] text-foreground/60 truncate">
+                              {a.source === "tender"
+                                ? `Tender file${a.uploaded_by ? ` · ${a.uploaded_by}` : ""}`
+                                : `Vendor: ${a.vendor ?? "—"}${a.vendor_erp ? ` (${a.vendor_erp})` : ""}`}
+                            </div>
+                            <div className="text-[10px] text-foreground/50 mt-0.5">
+                              {fileSizeLabel(a.file_size)}
+                              {a.created_at ? ` · ${new Date(a.created_at).toLocaleDateString()}` : ""}
+                            </div>
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Preview */}
+              <div className="flex-1 flex flex-col min-h-0 bg-muted/5">
+                {!attachmentPreview ? (
+                  <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
+                    <Eye className="h-10 w-10 text-foreground/20 mb-3" />
+                    <div className="text-sm font-semibold text-foreground">Select a file to preview</div>
+                    <div className="text-xs text-foreground/60 mt-1">PDFs and images open inline. Other file types can be downloaded.</div>
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-border/40 shrink-0">
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-foreground truncate">{attachmentPreview.name}</div>
+                        <div className="text-[10px] text-foreground/60 truncate">
+                          {attachmentPreview.source === "tender" ? "Tender attachment" : `Vendor: ${attachmentPreview.vendor ?? "—"}`}
+                          {" · "}{fileSizeLabel(attachmentPreview.file_size)}
+                          {attachmentPreview.created_at ? ` · ${new Date(attachmentPreview.created_at).toLocaleDateString()}` : ""}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <a href={attachmentPreview.url} target="_blank" rel="noreferrer">
+                          <Button size="sm" variant="outline" className="h-8 text-xs gap-1.5">
+                            <ExternalLink className="h-3.5 w-3.5" /> Open
+                          </Button>
+                        </a>
+                        <a href={attachmentPreview.download_url}>
+                          <Button size="sm" className="h-8 text-xs gap-1.5">
+                            <Download className="h-3.5 w-3.5" /> Download
+                          </Button>
+                        </a>
+                      </div>
+                    </div>
+                    <div className="flex-1 min-h-0 overflow-auto p-4">
+                      {isPdfFile(attachmentPreview) ? (
+                        <iframe
+                          src={attachmentPreview.url}
+                          title={attachmentPreview.name}
+                          className="w-full h-full min-h-[420px] rounded-xl border border-border/50 bg-white"
+                        />
+                      ) : isImageFile(attachmentPreview) ? (
+                        <div className="h-full flex items-center justify-center">
+                          <img
+                            src={attachmentPreview.url}
+                            alt={attachmentPreview.name}
+                            className="max-w-full max-h-full rounded-xl border border-border/50 object-contain"
+                          />
+                        </div>
+                      ) : (
+                        <div className="h-full flex flex-col items-center justify-center text-center">
+                          <FileText className="h-10 w-10 text-foreground/25 mb-3" />
+                          <div className="text-sm font-semibold text-foreground">Preview not available</div>
+                          <div className="text-xs text-foreground/60 mt-1 mb-4">This file type can't be displayed inline.</div>
+                          <a href={attachmentPreview.download_url}>
+                            <Button size="sm" className="gap-1.5">
+                              <Download className="h-4 w-4" /> Download file
+                            </Button>
+                          </a>
+                        </div>
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {bidSummaryOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-3 sm:p-4" onClick={() => setBidSummaryOpen(false)}>
+          <div
+            className="bg-card border border-border/60 rounded-2xl shadow-dialog w-[97vw] max-w-7xl h-[90vh] flex flex-col overflow-hidden animate-scale-in"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="relative px-5 sm:px-8 py-5 border-b border-border/40 bg-gradient-to-r from-card to-muted/20 shrink-0">
+              <button
+                onClick={() => setBidSummaryOpen(false)}
+                className="absolute right-4 top-4 h-8 w-8 rounded-lg flex items-center justify-center text-foreground hover:bg-muted transition-colors"
+                title="Close"
+              >
+                <X className="h-4 w-4" />
+              </button>
+              <div className="text-center">
+                <div className="text-base sm:text-lg font-bold text-foreground tracking-tight">Eskayef Pharmaceuticals Limited</div>
+                <div className="text-[11px] font-bold uppercase tracking-[0.25em] text-accent mt-1">Bid Summary</div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 px-5 sm:px-8 py-3 border-b border-border/40 bg-muted/10 shrink-0">
+              {[
+                { label: "Tender Number", value: cs.tender?.tender_number ?? "—" },
+                { label: "Date & Time Stamp", value: new Date().toLocaleString() },
+                { label: "Requisition Number", value: cs.tender?.pr?.pr_number ?? "—" },
+                { label: "CS Number", value: `CS-${cs.id}` },
+              ].map((meta, i) => (
+                <div key={i}>
+                  <div className="text-[9px] font-bold uppercase tracking-wider text-foreground/60">{meta.label}</div>
+                  <div className="text-xs font-semibold text-foreground mt-0.5 truncate" title={meta.value}>{meta.value}</div>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex-1 min-h-0 overflow-auto">
+              {bidSummary.rows.length === 0 ? (
+                <div className="h-full flex flex-col items-center justify-center text-center p-8">
+                  <Table2 className="h-10 w-10 text-foreground/20 mb-3" />
+                  <div className="text-sm font-semibold text-foreground">No items to summarise</div>
+                  <div className="text-xs text-foreground/60 mt-1">This CS has no requisition items.</div>
+                </div>
+              ) : (
+                <table className="w-full text-xs min-w-[1050px] border-collapse">
+                  <thead className="sticky top-0 z-10 bg-card">
+                    <tr className="border-b border-border/50">
+                      <th className="px-2.5 py-3 text-center text-[9px] font-bold uppercase tracking-wider text-foreground/70 w-10">SL</th>
+                      <th className="px-2.5 py-3 text-left text-[9px] font-bold uppercase tracking-wider text-foreground/70 min-w-[180px]">Items</th>
+                      <th className="px-2.5 py-3 text-right text-[9px] font-bold uppercase tracking-wider text-foreground/70 w-16">Qty.</th>
+                      <th className="px-2.5 py-3 text-left text-[9px] font-bold uppercase tracking-wider text-foreground/70 w-16">UoM</th>
+                      <th className="px-2.5 py-3 text-left text-[9px] font-bold uppercase tracking-wider text-foreground/70 min-w-[180px]">Specification</th>
+                      {bidSummary.vendors.map((vendor: any) => (
+                        <th key={vendor.id} className="px-2.5 py-3 text-center text-[9px] font-bold uppercase tracking-wider text-foreground/70 min-w-[110px]">
+                          <div>{vendor.name}</div>
+                          {vendor.erp_code && <div className="text-[8px] font-mono font-normal normal-case text-foreground/50 mt-0.5">{vendor.erp_code}</div>}
+                        </th>
+                      ))}
+                      <th className="px-2.5 py-3 text-right text-[9px] font-bold uppercase tracking-wider text-foreground/70">Appx. Price</th>
+                      <th className="px-2.5 py-3 text-right text-[9px] font-bold uppercase tracking-wider text-foreground/70">Excess</th>
+                      <th className="px-2.5 py-3 text-right text-[9px] font-bold uppercase tracking-wider text-foreground/70">Lowest Price</th>
+                      <th className="px-2.5 py-3 text-right text-[9px] font-bold uppercase tracking-wider text-foreground/70">Settled Price</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/30">
+                    {bidSummary.rows.map((row: any) => (
+                      <tr key={row.idx} className="align-top hover:bg-muted/10 transition-colors">
+                        <td className="px-2.5 py-3 text-center font-mono text-[11px] text-foreground/70">{row.idx + 1}</td>
+                        <td className="px-2.5 py-3 font-semibold text-foreground min-w-[180px]">{row.item.name}</td>
+                        <td className="px-2.5 py-3 text-right font-mono text-foreground">{row.item.qty ?? "—"}</td>
+                        <td className="px-2.5 py-3 text-foreground/80">{row.item.unit ?? "—"}</td>
+                        <td className="px-2.5 py-3 text-foreground/70 max-w-[220px] whitespace-normal leading-relaxed">
+                          {row.item.item_text ?? row.item.specification ?? row.item.description ?? "—"}
+                        </td>
+                        {row.cells.map((cell: any, i: number) => {
+                          const isLowest = cell && row.lowest && Number(cell.unit_price) === Number(row.lowest.price);
+                          return (
+                            <td key={i} className={cn(
+                              "px-2.5 py-3 text-right font-mono whitespace-nowrap",
+                              isLowest ? "text-success font-bold bg-success/[0.05]" : "text-foreground",
+                            )}>
+                              {cell ? fmtMoney(Number(cell.unit_price), cell.bid?.currency ?? row.rowCurrency) : <span className="text-foreground/25">—</span>}
+                            </td>
+                          );
+                        })}
+                        <td className="px-2.5 py-3 text-right font-mono text-foreground">{fmtMoney(row.appx, row.rowCurrency)}</td>
+                        <td className={cn("px-2.5 py-3 text-right font-mono", row.excess !== null ? "text-destructive font-bold" : "text-foreground/30")}>
+                          {row.excess !== null ? fmtMoney(row.excess, row.rowCurrency) : "—"}
+                        </td>
+                        <td className="px-2.5 py-3 text-right font-mono font-bold text-success whitespace-nowrap">
+                          {row.lowest ? fmtMoney(row.lowest.price, row.lowest.currency) : "—"}
+                          {row.lowest?.vendor?.name && (
+                            <div className="text-[8px] font-sans font-medium text-foreground/50 truncate max-w-[110px] ml-auto">{row.lowest.vendor.name}</div>
+                          )}
+                        </td>
+                        <td className="px-2.5 py-3 text-right font-mono whitespace-nowrap">
+                          {row.settled ? (
+                            <>
+                              <span className="text-accent font-bold">{fmtMoney(row.settled.price, row.settled.currency)}</span>
+                              <div className="text-[8px] font-sans font-bold uppercase tracking-wider text-foreground/50">{row.settled.status}</div>
+                            </>
+                          ) : <span className="text-foreground/25">—</span>}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+
+            <div className="px-5 sm:px-8 py-3 border-t border-border/40 bg-muted/10 shrink-0">
+              <p className="text-[10px] text-foreground/60 leading-relaxed">
+                Unit prices as submitted by each vendor. The <span className="text-success font-semibold">lowest price</span> per item is highlighted.
+                Excess shows the amount above the PR approximate price. Settled price reflects an accepted or countered negotiation.
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {previousOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4" onClick={() => setPreviousOpen(false)}>
+          <div
+            className="bg-card border border-border/60 rounded-2xl shadow-dialog w-full max-w-6xl h-[86vh] flex flex-col overflow-hidden m-2 animate-scale-in"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-3 px-5 sm:px-6 py-4 border-b border-border/40 bg-gradient-to-r from-card to-muted/20 shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="h-8 w-8 rounded-lg bg-info/10 flex items-center justify-center text-info shrink-0">
+                  <History className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-sm font-bold text-foreground truncate">Previous Purchase Prices</div>
+                  <div className="text-[10px] text-foreground/60 truncate">
+                    CS-{cs.id} · {cs.tender?.tender_number} · item-wise comparison with the latest matching PO
+                  </div>
+                </div>
+              </div>
+              <button
+                onClick={() => setPreviousOpen(false)}
+                className="h-8 w-8 rounded-lg flex items-center justify-center text-foreground hover:bg-muted transition-colors shrink-0"
+                title="Close"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {previousData && (
+              <div className="flex flex-wrap items-center gap-2 px-5 sm:px-6 py-3 border-b border-border/40 bg-muted/10 shrink-0">
+                <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-muted/60 text-foreground">
+                  Matched {previousData.summary?.matched ?? 0} / {previousData.summary?.total ?? 0}
+                </span>
+                <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-success/10 text-success border border-success/20">
+                  <ArrowDownRight className="h-3 w-3" /> {previousData.summary?.decreased ?? 0} below previous
+                </span>
+                <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-destructive/10 text-destructive border border-destructive/20">
+                  <ArrowUpRight className="h-3 w-3" /> {previousData.summary?.increased ?? 0} above previous
+                </span>
+                <span className="text-[10px] font-semibold uppercase tracking-wider px-2.5 py-1 rounded-full bg-muted/40 text-foreground/70">
+                  {previousData.summary?.comparable ?? 0} comparable
+                </span>
+              </div>
+            )}
+
+            {previousData && (previousData.items ?? []).length > 0 && (
+              <div className="px-5 sm:px-6 py-3 border-b border-border/30 shrink-0">
+                <div className="relative max-w-sm">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-foreground/40" />
+                  <input
+                    value={previousQuery}
+                    onChange={(e) => setPreviousQuery(e.target.value)}
+                    placeholder="Search item, material, PO, vendor..."
+                    className="h-9 w-full rounded-xl border border-border bg-background pl-9 pr-3 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-accent/25"
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className="flex-1 min-h-0 overflow-auto">
+              {previousLoading ? (
+                <div className="h-full flex flex-col items-center justify-center text-center py-16">
+                  <RefreshCw className="h-6 w-6 text-foreground/30 animate-spin-slow mb-3" />
+                  <div className="text-sm font-semibold text-foreground">Loading previous prices…</div>
+                </div>
+              ) : !previousData || (previousData.items ?? []).length === 0 ? (
+                <div className="h-full flex flex-col items-center justify-center text-center p-8">
+                  <History className="h-10 w-10 text-foreground/20 mb-3" />
+                  <div className="text-sm font-semibold text-foreground">No items to compare</div>
+                  <div className="text-xs text-foreground/60 mt-1">This CS has no requisition items.</div>
+                </div>
+              ) : previousRows.length === 0 ? (
+                <div className="h-full flex flex-col items-center justify-center text-center p-8">
+                  <Search className="h-10 w-10 text-foreground/20 mb-3" />
+                  <div className="text-sm font-semibold text-foreground">No matching items</div>
+                  <div className="text-xs text-foreground/60 mt-1">Try a different search.</div>
+                </div>
+              ) : (
+                <table className="w-full text-sm min-w-[980px]">
+                  <thead className="sticky top-0 z-10 bg-card">
+                    <tr className="bg-gradient-to-r from-muted/40 to-muted/20 border-b border-border/40">
+                      <th className="px-4 py-3 text-left text-[10px] font-bold uppercase tracking-wider text-foreground/80">Item</th>
+                      <th className="px-4 py-3 text-left text-[10px] font-bold uppercase tracking-wider text-foreground/80">Previous price</th>
+                      <th className="px-4 py-3 text-left text-[10px] font-bold uppercase tracking-wider text-foreground/80">Last PO</th>
+                      <th className="px-4 py-3 text-left text-[10px] font-bold uppercase tracking-wider text-foreground/80">Previous vendor</th>
+                      <th className="px-4 py-3 text-left text-[10px] font-bold uppercase tracking-wider text-foreground/80">Current lowest</th>
+                      <th className="px-4 py-3 text-left text-[10px] font-bold uppercase tracking-wider text-foreground/80">Awarded</th>
+                      <th className="px-4 py-3 text-left text-[10px] font-bold uppercase tracking-wider text-foreground/80">Lowest vs previous</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/25">
+                    {previousRows.map((r: any) => (
+                      <tr key={r.item_index} className="hover:bg-muted/10 transition-colors">
+                        <td className="px-4 py-3 align-top">
+                          <div className="text-xs font-semibold text-foreground">{r.name}</div>
+                          <div className="text-[10px] text-foreground/60 mt-0.5">
+                            {r.material_code ? <span className="font-mono">{r.material_code} · </span> : null}
+                            {r.qty ?? "—"} {r.unit ?? ""}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 align-top whitespace-nowrap">
+                          {r.previous ? (
+                            <>
+                              <div className="font-mono text-xs font-bold text-foreground">{priceText(r.previous)}</div>
+                              <div className="text-[10px] text-foreground/60">per {r.previous.unit ?? r.unit ?? "unit"}</div>
+                            </>
+                          ) : (
+                            <span className="text-[11px] text-foreground/50">No history</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 align-top whitespace-nowrap">
+                          {r.previous ? (
+                            <>
+                              <div className="font-mono text-[11px] font-semibold text-foreground">{r.previous.po_number ?? "—"}</div>
+                              <div className="text-[10px] text-foreground/60">{r.previous.po_date ?? "—"}</div>
+                            </>
+                          ) : "—"}
+                        </td>
+                        <td className="px-4 py-3 align-top">
+                          {r.previous ? (
+                            <>
+                              <div className="text-xs text-foreground max-w-[180px] truncate" title={r.previous.vendor ?? ""}>{r.previous.vendor ?? "—"}</div>
+                              {r.previous.vendor_erp_code && <div className="text-[10px] font-mono text-foreground/60">{r.previous.vendor_erp_code}</div>}
+                            </>
+                          ) : "—"}
+                        </td>
+                        <td className="px-4 py-3 align-top whitespace-nowrap">
+                          {r.current_lowest ? (
+                            <>
+                              <div className="font-mono text-xs font-bold text-foreground">{priceText(r.current_lowest)}</div>
+                              <div className="text-[10px] text-foreground/60 max-w-[170px] truncate" title={r.current_lowest.vendor ?? ""}>{r.current_lowest.vendor ?? "—"}</div>
+                            </>
+                          ) : (
+                            <span className="text-[11px] text-foreground/50">No bids</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 align-top whitespace-nowrap">
+                          {r.awarded ? (
+                            <>
+                              <div className="font-mono text-xs font-bold text-success">{priceText(r.awarded)}</div>
+                              <div className="text-[10px] text-foreground/60 max-w-[170px] truncate" title={r.awarded.vendor ?? ""}>
+                                {r.awarded.vendor ?? "—"}{r.awarded.count > 1 ? ` +${r.awarded.count - 1} more` : ""}
+                              </div>
+                            </>
+                          ) : (
+                            <span className="text-[11px] text-foreground/50">Not awarded</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 align-top whitespace-nowrap">
+                          {r.comparable && r.difference_percent !== null ? (
+                            <span className={cn(
+                              "inline-flex items-center gap-1 text-xs font-bold font-mono px-2 py-1 rounded-lg border",
+                              r.difference_percent > 0.01
+                                ? "text-destructive bg-destructive/10 border-destructive/20"
+                                : r.difference_percent < -0.01
+                                  ? "text-success bg-success/10 border-success/20"
+                                  : "text-foreground bg-muted/50 border-border/40",
+                            )}>
+                              {r.difference_percent > 0.01 ? <ArrowUpRight className="h-3 w-3" /> : r.difference_percent < -0.01 ? <ArrowDownRight className="h-3 w-3" /> : <Minus className="h-3 w-3" />}
+                              {r.difference_percent > 0 ? "+" : ""}{Number(r.difference_percent).toFixed(2)}%
+                            </span>
+                          ) : (
+                            <span className="text-[10px] text-foreground/50" title={r.not_comparable_reason ?? "No comparable previous price"}>
+                              {r.not_comparable_reason ?? "—"}
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+
+            <div className="px-5 sm:px-6 py-3 border-t border-border/40 bg-muted/10 shrink-0">
+              <p className="text-[10px] text-foreground/60 leading-relaxed">
+                Previous price = latest PO line matching the item's material code (preferred) or name.
+                The change compares the <span className="font-semibold text-foreground/80">current lowest bid</span> with that previous unit price.
+                Currency or unit mismatches are shown but not compared.
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
       {sa.SweetAlert}
     </AppShell>
   );
