@@ -158,6 +158,64 @@ POST /api/sap/v1/material-master
 
 **Create / Update:** this endpoint handles both. It matches on `MaterialNumber` — a new material returns `201 Created`; an existing one is fully updated and returns `200 OK`.
 
+**Batch (multiple materials)**
+
+Send a JSON array under `MaterialMaster` (or `material_master_ETender`). A single object in either wrapper still works exactly as before.
+
+```json
+{
+  "MaterialMaster": [
+    {
+      "MaterialNumber": "110000000098",
+      "MaterialDescription": "Caffeine (Anhydrous)"
+    },
+    {
+      "MaterialNumber": "110000000099",
+      "MaterialDescription": "Second material"
+    }
+  ]
+}
+```
+
+Response:
+
+```json
+{
+  "status": "success",
+  "message": "1 created, 1 updated out of 2.",
+  "data": {
+    "total": 2,
+    "created": 1,
+    "updated": 1,
+    "failed": 0,
+    "results": [
+      { "index": 0, "status": "created", "id": 10, "material_number": "110000000098", "plants": 3 },
+      { "index": 1, "status": "updated", "id": 11, "material_number": "110000000099", "plants": 1 }
+    ]
+  }
+}
+```
+
+- `201` — all rows created
+- `200` — all rows updated / no failures
+- `207` — partial success (valid rows were stored)
+- `422` — all rows failed or the payload was invalid
+
+Failed rows include an `errors` object keyed by the array index, for example:
+
+```json
+{
+  "status": "partial",
+  "message": "1 created, 0 updated, 1 failed out of 2.",
+  "data": { "total": 2, "created": 1, "updated": 0, "failed": 1, "results": [ ... ] },
+  "errors": {
+    "1": { "MaterialNumber": ["The MaterialNumber field is required."] }
+  }
+}
+```
+
+Field aliases accepted: `OldMaterialNumber` (in addition to `OldMaterialNumberMarketingID`) and `BatchManagementIndicator` (in addition to `BatchManagementReqIndicator`).
+
 ---
 
 ### 5.2 Material Master – Change
@@ -181,6 +239,8 @@ POST /api/sap/v1/material-master/change
 ```
 
 **Update (partial):** matches on `MaterialNumber` and updates only the supplied fields (`200 OK`). If the material does not exist yet, it is created (`201 Created`).
+
+**Batch:** the change endpoint accepts the same array format under `MaterialMaster` / `material_master_ETender`, with the same `201 / 200 / 207 / 422` response rules.
 
 ---
 

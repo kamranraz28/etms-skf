@@ -16,7 +16,7 @@ class MaterialMasterMapper
         'external_material_group' => ['ExternalMaterialGroupType', 'EXTWG'],
         'external_material_group_desc' => ['ExternalMaterialGroupDesc', 'EWBEZ'],
         'base_uom' => ['BaseUnitOfMeasure', 'MEINS'],
-        'old_material_number' => ['OldMaterialNumberMarketingID', 'BISMT'],
+        'old_material_number' => ['OldMaterialNumberMarketingID', 'OldMaterialNumber', 'BISMT'],
         'division_id' => ['DivisionID', 'SPART'],
         'division_desc' => ['DivisionDesc', 'VTEXT'],
         'product_hierarchy' => ['ProductHierarchy', 'PRDHA'],
@@ -38,7 +38,7 @@ class MaterialMasterMapper
     private const PLANTS = [
         'plant' => ['Plant', 'WERKS'],
         'unit_of_issue' => ['UnitOfIssue', 'AUSME'],
-        'batch_management' => ['BatchManagementReqIndicator', 'XCHPF'],
+        'batch_management' => ['BatchManagementReqIndicator', 'BatchManagementIndicator', 'XCHPF'],
         'profit_center' => ['ProfitCenter', 'PRCTR'],
         'purchasing_group' => ['PurchasingGroup', 'EKGRP'],
         'storage_location' => ['StorageLocation', 'LGORT'],
