@@ -364,6 +364,8 @@ POST /api/sap/v1/prs
 
 **Create / Update:** matches on `PurchaseRequisition` — `201 Created` for a new PR, `200 OK` when an existing PR is updated.
 
+**Batch (multiple PRs):** send an array under `PR_ETender` (or a bare array). Each element is one PR object. Valid PRs are stored even if another fails, with the same `201 / 200 / 207 / 422` rules as Material Master. The batch response contains `data.total`, `data.created`, `data.updated`, `data.failed`, `data.results`, and failed rows are indexed under `errors` (for example `"1": { "Items": [...] }`).
+
 > Once a PR item has been used in a tender or comparative statement, a re-send
 > updates the header but keeps the existing items (a warning is returned).
 
@@ -413,6 +415,8 @@ POST /api/sap/v1/pos
 ```
 
 **Create / Update:** matches on `PurchaseOrderNo` — `201 Created` for a new PO, `200 OK` when an existing PO is updated.
+
+**Batch (multiple POs):** send an array under `PO_ETender` (or a bare array). Each element is one PO object. Valid POs are stored even if another fails, with the same `201 / 200 / 207 / 422` rules as Material Master. The batch response contains `data.total`, `data.created`, `data.updated`, `data.failed`, `data.results`, and failed rows are indexed under `errors`.
 
 ---
 
