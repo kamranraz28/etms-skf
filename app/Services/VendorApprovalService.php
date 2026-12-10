@@ -9,12 +9,14 @@ use App\Models\VendorApproval;
 use App\Models\VendorRequest;
 use App\Models\WorkflowStep;
 use App\Models\WorkflowType;
+use App\Services\Sap\VendorOutboundService;
 use App\Support\DeviceInfo;
 use Illuminate\Http\Request;
 use RuntimeException;
 
 class VendorApprovalService
 {
+    public function __construct(private VendorOutboundService $erp) {}
     /** Create the request and put it on the first workflow step. */
     public function submit(Vendor $vendor, string $type, array $payload, ?int $workflowTypeId, User $actor): VendorRequest
     {
@@ -48,7 +50,7 @@ class VendorApprovalService
     }
 
     /** Approve/reject the current step; apply the change on the final approval. */
-    public function decide(VendorRequest $request, User $actor, string $decision, ?string $comment, Request $http): VendorRequest
+    public function decide(VendorRequest $request, User $actor, string $decision, ?string $comment, Request $http, ?string &$warning = null): VendorRequest
     {
         if ($request->status !== 'pending_approval') {
             throw new RuntimeException('This request is not pending approval.');
@@ -95,7 +97,7 @@ class VendorApprovalService
             return $request;
         }
 
-        $this->apply($request);
+        $warning = $this->apply($request);
 
         $request->update([
             'status' => 'approved',
@@ -107,7 +109,7 @@ class VendorApprovalService
     }
 
     /** Apply an approved create/update/delete request to the vendor record. */
-    private function apply(VendorRequest $request): void
+    private function apply(VendorRequest $request): ?string
     {
         $vendor = $request->vendor;
         if (! $vendor) {
@@ -117,7 +119,7 @@ class VendorApprovalService
         if ($request->type === 'delete') {
             $vendor->delete(); // soft delete — historical bids/claims keep resolving
 
-            return;
+            return null;
         }
 
         $payload = $request->payload ?? [];
@@ -134,16 +136,34 @@ class VendorApprovalService
         if ($request->type === 'create') {
             // Inclusion: the approved vendor becomes active.
             $vendor->update(['status' => 'active']);
+            $vendor = $vendor->fresh();
+
+            // A locally created vendor gets its SAP code on final approval.
+            // Failure must not block the approval; staff can retry manually.
+            $warning = null;
+            if (empty($vendor->erp_code)) {
+                try {
+                    $result = $this->erp->create($vendor, request());
+                    if (empty($result['vendor_code'])) {
+                        $warning = 'Vendor approved, but SAP did not return an ERP code. Use "Create vendor in SAP" on the Vendors page to retry.';
+                    }
+                } catch (\Throwable $e) {
+                    $warning = 'Vendor approved, but SAP sync failed: ' . $e->getMessage()
+                        . ' Use "Create vendor in SAP" on the Vendors page to retry.';
+                }
+            }
 
             event(new VendorCreated($vendor->fresh(), 'password'));
             TenderInvitationService::inviteVendorToOpenTenders($vendor->fresh('categories'));
 
-            return;
+            return $warning;
         }
 
         // Update: activating a vendor may open new tender invitations.
         if ($vendor->status === 'active') {
             TenderInvitationService::inviteVendorToOpenTenders($vendor->fresh('categories'));
         }
+
+        return null;
     }
 }

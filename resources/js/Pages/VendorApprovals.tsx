@@ -78,7 +78,8 @@ export default function VendorApprovals({ requests = [], history = [], userRoles
       preserveScroll: true,
       onSuccess: (page: any) => {
         const flash = page.props?.flash ?? {};
-        if (flash.success) sa.alert("Done", flash.success, flash.success?.includes("rejected") ? "warning" : "success");
+        if (flash.warning) sa.alert("Approved with warning", flash.warning, "warning");
+        else if (flash.success) sa.alert("Done", flash.success, flash.success?.includes("rejected") ? "warning" : "success");
         else if (flash.error) sa.alert("Error", flash.error, "error");
         setDetail(null);
         setComment("");

@@ -25,7 +25,7 @@ export interface AppNotification {
 
 export interface PageSharedProps {
   auth: { user: AuthUser | null };
-  flash: { success?: string; error?: string };
+  flash: { success?: string; error?: string; warning?: string };
   notifications?: AppNotification[] | null;
   unread_notifications?: number;
   [key: string]: any;

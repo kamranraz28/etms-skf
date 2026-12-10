@@ -47,15 +47,21 @@ class VendorApprovalController extends Controller
         ]);
 
         try {
+            $warning = null;
             $svc->decide(
                 $vendorRequest,
                 $r->user(),
                 $data['decision'],
                 $data['comment'] ?? null,
-                $r
+                $r,
+                $warning
             );
         } catch (\Throwable $e) {
             return back()->with('error', $e->getMessage());
+        }
+
+        if ($warning) {
+            return back()->with('warning', $warning);
         }
 
         return back()->with('success', 'Vendor request ' . ($data['decision'] === 'approved' ? 'approved' : 'rejected') . '.');
