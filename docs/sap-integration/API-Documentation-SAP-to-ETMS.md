@@ -216,6 +216,14 @@ Failed rows include an `errors` object keyed by the array index, for example:
 
 Field aliases accepted: `OldMaterialNumber` (in addition to `OldMaterialNumberMarketingID`) and `BatchManagementIndicator` (in addition to `BatchManagementReqIndicator`).
 
+**ZMPN routing:** when `MaterialType` is `ZMPN`, the record is stored in the **MPN** table instead of the material table:
+- `MaterialNumber` → `mpn_material_number`
+- `InternalMaterialNo` (fallback `OldMaterialNumber`) → `internal_material_no`
+- `ManufacturerPartsNo` → `manufacturer_parts_no` when present
+- other fields map to the matching MPN columns
+
+If a material with the same number already exists, it is moved to MPNs; if a non-ZMPN record arrives for an existing MPN, it is moved back to materials. Responses include `data.type` = `material` or `mpn`.
+
 ---
 
 ### 5.2 Material Master – Change
@@ -271,6 +279,8 @@ POST /api/sap/v1/mpns
 ```
 
 **Create / Update:** matches on `MPNMaterialNumber` — `201 Created` for a new mapping, `200 OK` when it already exists and is updated.
+
+> This dedicated MPN endpoint remains unchanged. The Material Master API also creates MPN records when `MaterialType` is `ZMPN`.
 
 ---
 

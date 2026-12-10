@@ -4,11 +4,14 @@ namespace App\Http\Controllers\Api\Sap;
 
 use App\Http\Controllers\Controller;
 use App\Models\Material;
+use App\Models\Mpn;
 use App\Services\Sap\MaterialMasterMapper;
+use App\Services\Sap\MpnMapper;
 use App\Services\Sap\SapPayload;
 use App\Support\IntegrationLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class MaterialMasterController extends Controller
 {
@@ -66,16 +69,30 @@ class MaterialMasterController extends Controller
             );
         }
 
-        $response = [
-            'status' => 'success',
-            'message' => $result['status'] === 'updated' ? 'Material updated' : 'Material created',
-            'data' => [
-                'id' => $result['id'],
-                'material_number' => $result['material_number'],
-                'created' => $result['status'] === 'created',
-                'plants' => $result['plants'],
-            ],
-        ];
+        $response = $result['type'] === 'mpn'
+            ? [
+                'status' => 'success',
+                'message' => $result['status'] === 'updated' ? 'MPN updated' : 'MPN created',
+                'data' => [
+                    'id' => $result['id'],
+                    'mpn_material_number' => $result['mpn_material_number'],
+                    'internal_material_no' => $result['internal_material_no'],
+                    'manufacturer_parts_no' => $result['manufacturer_parts_no'],
+                    'created' => $result['status'] === 'created',
+                    'type' => 'mpn',
+                ],
+            ]
+            : [
+                'status' => 'success',
+                'message' => $result['status'] === 'updated' ? 'Material updated' : 'Material created',
+                'data' => [
+                    'id' => $result['id'],
+                    'material_number' => $result['material_number'],
+                    'created' => $result['status'] === 'created',
+                    'plants' => $result['plants'],
+                    'type' => 'material',
+                ],
+            ];
 
         $httpStatus = $result['status'] === 'created' ? 201 : 200;
 
@@ -88,7 +105,7 @@ class MaterialMasterController extends Controller
             'duration_ms' => $this->elapsed($start),
             'records_created' => $result['status'] === 'created' ? 1 : 0,
             'records_updated' => $result['status'] === 'updated' ? 1 : 0,
-            'external_ref' => $result['material_number'],
+            'external_ref' => $result['type'] === 'mpn' ? $result['mpn_material_number'] : $result['material_number'],
         ]);
 
         return response()->json($response, $httpStatus);
@@ -150,9 +167,18 @@ class MaterialMasterController extends Controller
             $results[] = [
                 'index' => $index,
                 'status' => $result['status'],
+                'type' => $result['type'],
                 'id' => $result['id'],
-                'material_number' => $result['material_number'],
-                'plants' => $result['plants'],
+                ...($result['type'] === 'mpn'
+                    ? [
+                        'mpn_material_number' => $result['mpn_material_number'],
+                        'internal_material_no' => $result['internal_material_no'],
+                        'manufacturer_parts_no' => $result['manufacturer_parts_no'],
+                    ]
+                    : [
+                        'material_number' => $result['material_number'],
+                        'plants' => $result['plants'],
+                    ]),
             ];
         }
 
@@ -160,7 +186,7 @@ class MaterialMasterController extends Controller
         $processed = $created + $updated;
         $status = $failed === 0 ? 'success' : ($processed > 0 ? 'partial' : 'error');
         $message = $failed === 0
-            ? "Processed $total material(s): $created created, $updated updated."
+            ? "Processed $total record(s): $created created, $updated updated."
             : "$created created, $updated updated, $failed failed out of $total.";
 
         $response = [
@@ -190,25 +216,32 @@ class MaterialMasterController extends Controller
             'http_status' => $httpStatus,
             'request_payload' => $body,
             'response_payload' => $response,
-            'error_message' => $failed > 0 ? "$failed of $total material(s) failed" : null,
+            'error_message' => $failed > 0 ? "$failed of $total record(s) failed" : null,
             'duration_ms' => $this->elapsed($start),
             'records_created' => $created,
             'records_updated' => $updated,
-            'external_ref' => "$total material(s)",
+            'external_ref' => "$total record(s)",
         ]);
 
         return response()->json($response, $httpStatus);
     }
 
     /**
-     * Validate and upsert a single material.
+     * Validate one material row and route it:
+     * - MaterialType ZMPN -> mpns
+     * - everything else -> materials
      *
-     * @return array{status: string, errors?: array, material_number?: ?string, id?: int, plants?: int, database_error?: string}
+     * If the number already exists in the other table it is moved, so one
+     * number lives in exactly one master table.
+     *
+     * @return array{status: string, type?: string, errors?: array, material_number?: ?string, mpn_material_number?: ?string, internal_material_no?: ?string, manufacturer_parts_no?: ?string, id?: int, plants?: int, database_error?: string}
      */
     private function processMaterial(array $payload, bool $partial): array
     {
         $materialNumber = SapPayload::string(SapPayload::get($payload, ['MaterialNumber', 'MATNR']));
         $description = SapPayload::string(SapPayload::get($payload, ['MaterialDescription', 'MAKTX']));
+        $materialType = strtoupper(trim((string) SapPayload::get($payload, ['MaterialType', 'MTART'])));
+        $isMpn = $materialType === 'ZMPN';
 
         $errors = [];
         if (! $materialNumber) {
@@ -229,14 +262,11 @@ class MaterialMasterController extends Controller
         }
 
         try {
-            $existing = Material::where('material_number', $materialNumber)->first();
-
-            // A change for a material we have never seen is treated as a create,
-            // so a missed "create" call does not leave a hole in the master data.
-            $material = Material::updateOrCreate(
-                ['material_number' => $materialNumber],
-                MaterialMasterMapper::fromSap($payload, $partial && $existing !== null)
-            );
+            return DB::transaction(function () use ($payload, $partial, $materialNumber, $isMpn) {
+                return $isMpn
+                    ? $this->upsertMpn($payload, $materialNumber, $partial)
+                    : $this->upsertMaterial($payload, $materialNumber, $partial);
+            });
         } catch (\Throwable $e) {
             return [
                 'status' => 'failed',
@@ -245,12 +275,68 @@ class MaterialMasterController extends Controller
                 'database_error' => $e->getMessage(),
             ];
         }
+    }
+
+    /** Upsert a normal material and remove any MPN with the same number. */
+    private function upsertMaterial(array $payload, string $materialNumber, bool $partial): array
+    {
+        $existing = Material::where('material_number', $materialNumber)->first();
+
+        // A change for a material we have never seen is treated as a create,
+        // so a missed "create" call does not leave a hole in the master data.
+        $material = Material::updateOrCreate(
+            ['material_number' => $materialNumber],
+            MaterialMasterMapper::fromSap($payload, $partial && $existing !== null)
+        );
+
+        // If this number was previously an MPN, move it to materials.
+        Mpn::where('mpn_material_number', $materialNumber)->delete();
 
         return [
             'status' => $existing ? 'updated' : 'created',
+            'type' => 'material',
             'id' => $material->id,
             'material_number' => $material->material_number,
             'plants' => count($material->plants ?? []),
+        ];
+    }
+
+    /** Upsert an MPN (MaterialType ZMPN) and remove any material with the same number. */
+    private function upsertMpn(array $payload, string $mpnNumber, bool $partial): array
+    {
+        $existing = Mpn::where('mpn_material_number', $mpnNumber)->first();
+
+        $mapped = MpnMapper::fromSap($payload, $partial && $existing !== null);
+
+        // InternalMaterialNo is usually the internal material link. Some SAP
+        // payloads send spaces there and put the legacy number in OldMaterialNumber.
+        $internal = SapPayload::string(SapPayload::get($payload, ['InternalMaterialNo', 'BMATN']));
+        if ($internal === null) {
+            $internal = SapPayload::string(SapPayload::get($payload, ['OldMaterialNumber', 'OldMaterialNumberMarketingID', 'BISMT']));
+        }
+        if ($internal === $mpnNumber) {
+            $internal = null;
+        }
+
+        $hasInternal = SapPayload::has($payload, [
+            'InternalMaterialNo', 'BMATN', 'OldMaterialNumber', 'OldMaterialNumberMarketingID', 'BISMT',
+        ]);
+        if (! $partial || $hasInternal) {
+            $mapped['internal_material_no'] = $internal;
+        }
+
+        $mpn = Mpn::updateOrCreate(['mpn_material_number' => $mpnNumber], $mapped);
+
+        // If this number was previously a material, move it to MPNs.
+        Material::where('material_number', $mpnNumber)->delete();
+
+        return [
+            'status' => $existing ? 'updated' : 'created',
+            'type' => 'mpn',
+            'id' => $mpn->id,
+            'mpn_material_number' => $mpn->mpn_material_number,
+            'internal_material_no' => $mpn->internal_material_no,
+            'manufacturer_parts_no' => $mpn->manufacturer_parts_no,
         ];
     }
 

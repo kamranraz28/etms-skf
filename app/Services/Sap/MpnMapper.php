@@ -8,7 +8,7 @@ class MpnMapper
         'internal_material_no' => ['InternalMaterialNo', 'BMATN'],
         'description' => ['MaterialDescription', 'MAKTX'],
         'material_type' => ['MaterialType', 'MTART'],
-        'material_type_desc' => ['MaterialTypeDescription', 'MTBEZ'],
+        'material_type_desc' => ['MaterialTypeDescription', 'MaterialTypeDesc', 'MTBEZ'],
         'material_group' => ['MaterialGroupType', 'MATKL'],
         'material_group_desc' => ['MaterialGroupDesc', 'WGBEZ'],
         'base_uom' => ['BaseUnitOfMeasure', 'MEINS'],
