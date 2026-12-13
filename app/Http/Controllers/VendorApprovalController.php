@@ -13,7 +13,7 @@ class VendorApprovalController extends Controller
     public function index(Request $r)
     {
         $requests = VendorRequest::with([
-            'vendor:id,name,email,phone,erp_code,status,bin,trade_license_no,tin_no,proprietor_name,nid,country,city,post_code,region,street,search_term,language,currency,notes',
+            'vendor:id,name,email,phone,erp_code,account_group,status,bin,trade_license_no,tin_no,proprietor_name,nid,country,city,post_code,region,street,search_term,language,currency,notes',
             'vendor.categories:id,name',
             'workflowType:id,name,module',
             'currentStep',

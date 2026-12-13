@@ -2,6 +2,8 @@
 
 namespace App\Services\Sap;
 
+use App\Models\VendorAccountGroup;
+
 class VendorMapper
 {
     /**
@@ -22,6 +24,20 @@ class VendorMapper
 
         $headerValue = fn (array $keys) => SapPayload::get($item, $keys) ?? SapPayload::get($header, $keys);
 
+        $accountGroup = SapPayload::string($headerValue(['VendorAccountGroup', 'KTOKK']));
+        $payloadPurchaseOrg = SapPayload::string($headerValue(['PurchaseOrganization', 'EKORG']));
+
+        // SAP account groups carry the default purchase organization. The
+        // table is seeded and can be extended without touching the API code.
+        $mappedPurchaseOrg = null;
+        if ($accountGroup) {
+            try {
+                $mappedPurchaseOrg = VendorAccountGroup::where('code', $accountGroup)->value('purchase_organization');
+            } catch (\Throwable) {
+                // Table not available during deploy; fall back to the payload.
+            }
+        }
+
         return [
             'name' => $name,
             'email' => $email,
@@ -39,9 +55,9 @@ class VendorMapper
             'street' => SapPayload::string(SapPayload::get($item, ['Street', 'STRAS'])),
             'search_term' => SapPayload::string(SapPayload::get($item, ['SearchTerm', 'SORTL'])),
             'language' => SapPayload::string(SapPayload::get($item, ['Language', 'SPRAS'])),
-            'account_group' => SapPayload::string($headerValue(['VendorAccountGroup', 'KTOKK'])),
-            'company_code' => SapPayload::string($headerValue(['CompanyCode', 'BUKRS'])),
-            'purchase_org' => SapPayload::string($headerValue(['PurchaseOrganization', 'EKORG'])),
+            'account_group' => $accountGroup,
+            'company_code' => '1100',
+            'purchase_org' => $mappedPurchaseOrg ?: $payloadPurchaseOrg,
             'currency' => SapPayload::string($headerValue(['Currency', 'WAERS'])),
             'payment_terms' => SapPayload::string($headerValue(['PaymentTerms', 'PaymentTermsPurchasing', 'ZTERM'])),
             'vendor_role' => SapPayload::string(SapPayload::get($item, ['VendorRole']) ?? SapPayload::get($header, ['VendorRole'])),
@@ -53,6 +69,7 @@ class VendorMapper
                 'supplier_schema_group' => SapPayload::string(SapPayload::get($item, ['SupplierSchemaGroup', 'KALSK'])),
                 'return_supplier' => SapPayload::string(SapPayload::get($item, ['ReturnSupplier', 'KZRET'])),
                 'vat_registration_number' => SapPayload::string($stat(['VATRegistrationNumber', 'VAT', 'VATNo'])),
+                'external_bp_number' => SapPayload::string(SapPayload::get($item, ['ExternalBPNumber', 'ExternalBusinessPartnerNumber'])),
             ], fn ($v) => $v !== null),
             'source' => 'sap',
             'synced_at' => now(),

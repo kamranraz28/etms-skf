@@ -359,6 +359,11 @@ POST /api/sap/v1/vendors
 - `VendorName` is required; **email is optional** for inbound vendors.
 - BIN, TIN, NID, trade licence and proprietor name are **optional**. Values are stored as received; inbound sync does not enforce the web form's digit rules.
 - The nested statutory `Items` entry is flattened into the vendor record; `VATRegistrationNumber` is kept in ERP metadata.
+- `CompanyCode` is stored as **1100** for vendor master records.
+- `VendorAccountGroup` is stored on the vendor. The purchase organization is resolved from the `vendor_account_groups` table (for example `Z001 → 1000`, `ZLOC → 8006`); the payload's `PurchaseOrganization` is used as a fallback.
+- `SearchTerm` is shown in ETMS as the **Vendor Short Name**.
+- `ExternalBPNumber` is kept in ERP metadata.
+- Empty string fields (`""`) are treated as optional and stored as `null`.
 - The documented `Vendor_Outbound` format above remains supported.
 
 > Add `LIFNR` (or `SupplierCode` / `Vendor`) to an item when the SAP vendor

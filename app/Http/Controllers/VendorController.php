@@ -131,6 +131,7 @@ class VendorController extends Controller
             'email' => 'required|email',
             'phone' => ['required', 'regex:/^\+?[0-9\s\-()]{7,20}$/'],
             'erp_code' => 'nullable|string|max:50|unique:vendors,erp_code' . ($vendorId ? ',' . $vendorId : ''),
+            'account_group' => 'nullable|string|max:20',
             'status' => 'required|in:pending,active,inactive,blacklisted',
             'notes' => 'nullable|string',
             'bin' => 'nullable|digits:13',

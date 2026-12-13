@@ -23,11 +23,11 @@ export default function Vendors({ vendors, categories, workflowTypes = [] }: any
   const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState<any>(null);
   const [workflowTypeId, setWorkflowTypeId] = useState<string>("");
-  const [form, setForm] = useState({ name: "", email: "", phone: "", erp_code: "", notes: "", status: "pending" as VendorStatus, vendor_category_ids: [] as number[], bin: "", trade_license_no: "", tin_no: "", proprietor_name: "", nid: "", country: "", city: "", post_code: "", region: "", street: "", search_term: "", language: "EN", currency: "BDT" });
+  const [form, setForm] = useState({ name: "", email: "", phone: "", erp_code: "", account_group: "", notes: "", status: "pending" as VendorStatus, vendor_category_ids: [] as number[], bin: "", trade_license_no: "", tin_no: "", proprietor_name: "", nid: "", country: "", city: "", post_code: "", region: "", street: "", search_term: "", language: "EN", currency: "BDT" });
   const sa = useSweetAlert();
 
-  const openNew = () => { setEditing(null); setWorkflowTypeId(String(workflowTypes?.[0]?.id ?? "")); setForm({ name:"",email:"",phone:"",erp_code:"",notes:"",status:"pending",vendor_category_ids:[],bin:"",trade_license_no:"",tin_no:"",proprietor_name:"",nid:"",country:"",city:"",post_code:"",region:"",street:"",search_term:"",language:"EN",currency:"BDT" }); setOpen(true); };
-  const openEdit = (v: any) => { setEditing(v); setWorkflowTypeId(String(workflowTypes?.[0]?.id ?? "")); setForm({ name:v.name,email:v.email,phone:v.phone??"",erp_code:v.erp_code??"",notes:v.notes??"",status:v.status,vendor_category_ids:v.categories?.map((c:any)=>c.id)??[],bin:v.bin??"",trade_license_no:v.trade_license_no??"",tin_no:v.tin_no??"",proprietor_name:v.proprietor_name??"",nid:v.nid??"",country:v.country??"",city:v.city??"",post_code:v.post_code??"",region:v.region??"",street:v.street??"",search_term:v.search_term??"",language:v.language??"EN",currency:v.currency??"BDT" }); setOpen(true); };
+  const openNew = () => { setEditing(null); setWorkflowTypeId(String(workflowTypes?.[0]?.id ?? "")); setForm({ name:"",email:"",phone:"",erp_code:"",account_group:"",notes:"",status:"pending",vendor_category_ids:[],bin:"",trade_license_no:"",tin_no:"",proprietor_name:"",nid:"",country:"",city:"",post_code:"",region:"",street:"",search_term:"",language:"EN",currency:"BDT" }); setOpen(true); };
+  const openEdit = (v: any) => { setEditing(v); setWorkflowTypeId(String(workflowTypes?.[0]?.id ?? "")); setForm({ name:v.name,email:v.email,phone:v.phone??"",erp_code:v.erp_code??"",account_group:v.account_group??"",notes:v.notes??"",status:v.status,vendor_category_ids:v.categories?.map((c:any)=>c.id)??[],bin:v.bin??"",trade_license_no:v.trade_license_no??"",tin_no:v.tin_no??"",proprietor_name:v.proprietor_name??"",nid:v.nid??"",country:v.country??"",city:v.city??"",post_code:v.post_code??"",region:v.region??"",street:v.street??"",search_term:v.search_term??"",language:v.language??"EN",currency:v.currency??"BDT" }); setOpen(true); };
 
   const save = async () => {
     if (saving) return;
@@ -171,6 +171,11 @@ export default function Vendors({ vendors, categories, workflowTypes = [] }: any
           <span className={cn("font-mono text-xs px-2 py-0.5 rounded-md whitespace-nowrap", r.erp_code ? "bg-muted/50" : "bg-warning/8 text-warning")}>
             {r.erp_code ?? "Not mapped"}
           </span>
+          {r.account_group && (
+            <span className="text-[9px] font-mono font-semibold text-foreground/60 bg-primary/5 px-1.5 py-0.5 rounded border border-primary/10 whitespace-nowrap">
+              AG {r.account_group}
+            </span>
+          )}
           {r.source === "sap" && (
             <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-success/10 text-success border border-success/20">SAP</span>
           )}
@@ -253,6 +258,11 @@ export default function Vendors({ vendors, categories, workflowTypes = [] }: any
                     {errors.erp_code && <p className="text-xs text-destructive">{errors.erp_code}</p>}
                   </div>
                   <div className="space-y-1.5">
+                    <Label className="text-xs font-semibold uppercase tracking-wide text-foreground/70">Vendor Account Group</Label>
+                    <Input className={errors.account_group && "border-destructive"} value={form.account_group} onChange={(e) => setForm({ ...form, account_group: e.target.value.toUpperCase() })} placeholder="e.g. Z001" maxLength={20} />
+                    {errors.account_group && <p className="text-xs text-destructive">{errors.account_group}</p>}
+                  </div>
+                  <div className="space-y-1.5">
                     <Label className="text-xs font-semibold uppercase tracking-wide text-foreground/70">Status <span className="text-destructive">*</span></Label>
                     {editing ? (
                       <>
@@ -315,7 +325,7 @@ export default function Vendors({ vendors, categories, workflowTypes = [] }: any
                       <Input value={form.street} onChange={(e) => setForm({ ...form, street: e.target.value })} className="h-9 text-xs" placeholder="10 Industrial Park Road" />
                     </div>
                     <div className="space-y-1.5">
-                      <Label className="text-[10px] font-bold uppercase tracking-wider text-foreground/60">Search Term</Label>
+                      <Label className="text-[10px] font-bold uppercase tracking-wider text-foreground/60">Vendor Short Name</Label>
                       <Input maxLength={10} value={form.search_term} onChange={(e) => setForm({ ...form, search_term: e.target.value.toUpperCase() })} className="h-9 text-xs uppercase" placeholder="ABCIND" />
                     </div>
                     <div className="space-y-1.5">
