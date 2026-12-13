@@ -13,21 +13,25 @@ use Illuminate\Http\Request;
 class VendorSyncController extends Controller
 {
     /**
-     * Receive vendors from the ERP (Vendor_Outbound).
-     * Vendors are created without a login account; staff can invite them later.
+     * Receive vendors from the ERP.
+     *
+     * Supported envelopes:
+     * - Vendor_Outbound with Items[] (documented flat format)
+     * - VendorMaster[] (SAP vendor master format, each with nested statutory Items)
+     * - A bare list or a single vendor object
      */
     public function store(Request $request): JsonResponse
     {
         $start = microtime(true);
         $body = $request->json()->all() ?: $request->all();
-        $payload = SapPayload::unwrap($body, 'Vendor_Outbound');
+        $resolved = $this->vendorsFromBody($body);
+        $items = $resolved['items'];
+        $header = $resolved['header'];
         $operation = 'vendor.sync';
-
-        $items = SapPayload::items($payload);
 
         if ($items === []) {
             return $this->fail($request, $operation, $body, [
-                'Items' => ['At least one vendor item is required.'],
+                'Items' => ['At least one vendor is required.'],
             ], $start);
         }
 
@@ -37,10 +41,10 @@ class VendorSyncController extends Controller
         $errors = [];
 
         foreach ($items as $index => $item) {
-            $mapped = VendorMapper::fromSapItem($item, $payload);
+            $mapped = VendorMapper::fromSapItem($item, $header ?? $item);
 
-            if (! $mapped['name'] || ! $mapped['email']) {
-                $errors["Items.$index"] = ['Name and Email are required.'];
+            if (! $mapped['name']) {
+                $errors["Items.$index"] = ['Vendor name is required.'];
                 continue;
             }
 
@@ -49,7 +53,7 @@ class VendorSyncController extends Controller
                 if (! empty($mapped['erp_code'])) {
                     $vendor = Vendor::where('erp_code', $mapped['erp_code'])->first();
                 }
-                if (! $vendor) {
+                if (! $vendor && ! empty($mapped['email'])) {
                     $vendor = Vendor::where('email', $mapped['email'])->first();
                 }
 
@@ -108,6 +112,47 @@ class VendorSyncController extends Controller
         ]);
 
         return response()->json($response, $httpStatus);
+    }
+
+    /**
+     * Resolve vendor entries from the supported SAP envelopes.
+     *
+     * @return array{items: array<int, array>, header: ?array}
+     */
+    private function vendorsFromBody(array $body): array
+    {
+        // Actual SAP vendor master format: { "VendorMaster": [ {vendor}, ... ] }
+        $vendorMaster = SapPayload::get($body, ['VendorMaster']);
+        if (is_array($vendorMaster)) {
+            $items = array_is_list($vendorMaster) ? $vendorMaster : [$vendorMaster];
+
+            return [
+                'items' => array_values(array_filter($items, 'is_array')),
+                'header' => null,
+            ];
+        }
+
+        // Documented ETMS format: { "Vendor_Outbound": { "Items": [ {vendor}, ... ] } }
+        $payload = SapPayload::get($body, ['Vendor_Outbound'], $body);
+
+        if (! is_array($payload)) {
+            return ['items' => [], 'header' => null];
+        }
+
+        if (array_is_list($payload)) {
+            return [
+                'items' => array_values(array_filter($payload, 'is_array')),
+                'header' => null,
+            ];
+        }
+
+        $items = SapPayload::items($payload);
+        if ($items !== []) {
+            return ['items' => $items, 'header' => $payload];
+        }
+
+        // A bare single vendor object.
+        return ['items' => [$payload], 'header' => $payload];
     }
 
     private function fail(

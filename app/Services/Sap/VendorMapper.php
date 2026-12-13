@@ -12,15 +12,26 @@ class VendorMapper
         $name = SapPayload::string(SapPayload::get($item, ['Name', 'VendorName', 'NAME1']))
             ?? SapPayload::string(SapPayload::get($item, ['Name1']));
 
-        $email = SapPayload::string(SapPayload::get($item, ['Email', 'SMTP_ADDR', 'E-Mail']));
-        $erpCode = SapPayload::string(SapPayload::get($item, ['LIFNR', 'SupplierCode', 'Vendor', 'VendorCode']));
+        $email = SapPayload::string(SapPayload::get($item, ['Email', 'EmailAddress', 'SMTP_ADDR', 'E-Mail']));
+        $erpCode = SapPayload::string(SapPayload::get($item, ['LIFNR', 'SupplierNumber', 'SupplierNo', 'SupplierCode', 'Vendor', 'VendorCode']));
+
+        // The SAP VendorMaster payload nests statutory data in the vendor's
+        // first "Items" entry; Vendor_Outbound sends those fields flat.
+        $statutory = SapPayload::items($item)[0] ?? [];
+        $stat = fn (array $keys) => SapPayload::get($statutory, $keys) ?? SapPayload::get($item, $keys);
 
         $headerValue = fn (array $keys) => SapPayload::get($item, $keys) ?? SapPayload::get($header, $keys);
 
         return [
             'name' => $name,
             'email' => $email,
+            'phone' => SapPayload::string(SapPayload::get($item, ['Phone', 'PhoneNumber', 'Telephone', 'TEL_NUMBER'])),
             'erp_code' => $erpCode,
+            'bin' => SapPayload::string($stat(['BINRegistrationNumber', 'BIN', 'BINNo', 'STCD1'])),
+            'trade_license_no' => SapPayload::string($stat(['TradeLicenseNumber', 'TradeLicenseNo', 'TradeLicense', 'TradeLicenseNumberDesc'])),
+            'tin_no' => SapPayload::string($stat(['TINRegistrationNumber', 'TIN', 'TINNo', 'STCD2'])),
+            'proprietor_name' => SapPayload::string($stat(['ProprietorName', 'OwnerName', 'Proprietor'])),
+            'nid' => SapPayload::string($stat(['PersonsNID', 'NID', 'NIDNumber', 'NationalID'])),
             'country' => SapPayload::string(SapPayload::get($item, ['CountryRegionKey', 'LAND1'])),
             'city' => SapPayload::string(SapPayload::get($item, ['City', 'ORT01'])),
             'post_code' => SapPayload::string(SapPayload::get($item, ['PostCode', 'PSTLZ'])),
@@ -32,7 +43,7 @@ class VendorMapper
             'company_code' => SapPayload::string($headerValue(['CompanyCode', 'BUKRS'])),
             'purchase_org' => SapPayload::string($headerValue(['PurchaseOrganization', 'EKORG'])),
             'currency' => SapPayload::string($headerValue(['Currency', 'WAERS'])),
-            'payment_terms' => SapPayload::string($headerValue(['PaymentTerms', 'ZTERM'])),
+            'payment_terms' => SapPayload::string($headerValue(['PaymentTerms', 'PaymentTermsPurchasing', 'ZTERM'])),
             'vendor_role' => SapPayload::string(SapPayload::get($item, ['VendorRole']) ?? SapPayload::get($header, ['VendorRole'])),
             'erp_meta' => array_filter([
                 'name1' => SapPayload::string(SapPayload::get($item, ['Name1'])),
@@ -41,6 +52,7 @@ class VendorMapper
                 'gr_based_invoice_verification' => SapPayload::string(SapPayload::get($item, ['GRBasedInvoiceVerification', 'WEBRE'])),
                 'supplier_schema_group' => SapPayload::string(SapPayload::get($item, ['SupplierSchemaGroup', 'KALSK'])),
                 'return_supplier' => SapPayload::string(SapPayload::get($item, ['ReturnSupplier', 'KZRET'])),
+                'vat_registration_number' => SapPayload::string($stat(['VATRegistrationNumber', 'VAT', 'VATNo'])),
             ], fn ($v) => $v !== null),
             'source' => 'sap',
             'synced_at' => now(),

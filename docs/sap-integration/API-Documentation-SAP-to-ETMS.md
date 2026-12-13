@@ -328,6 +328,39 @@ POST /api/sap/v1/vendors
 
 **Create / Update (batch):** each item is matched by SAP vendor code, then `Email`. New vendors are created and existing ones are updated; the response reports `created` and `updated` counts. Always `200 OK`.
 
+**SAP VendorMaster format:** the SAP vendor-master payload is also accepted directly:
+
+```json
+{
+  "VendorMaster": [
+    {
+      "SupplierNumber": "21000189",
+      "VendorName": "A. N. Packages",
+      "CountryRegionKey": "BD",
+      "City": "Dhaka",
+      "PostCode": "1212",
+      "Region": "13",
+      "Street": "House No.12",
+      "SearchTerm": "A. N. PACK",
+      "Items": [
+        {
+          "BINRegistrationNumber": "78876567765",
+          "TINRegistrationNumber": "97654567652",
+          "PersonsNID": "34567654567",
+          "VATRegistrationNumber": "23456765432"
+        }
+      ]
+    }
+  ]
+}
+```
+
+- `SupplierNumber` is stored as the ERP vendor code.
+- `VendorName` is required; **email is optional** for inbound vendors.
+- BIN, TIN, NID, trade licence and proprietor name are **optional**. Values are stored as received; inbound sync does not enforce the web form's digit rules.
+- The nested statutory `Items` entry is flattened into the vendor record; `VATRegistrationNumber` is kept in ERP metadata.
+- The documented `Vendor_Outbound` format above remains supported.
+
 > Add `LIFNR` (or `SupplierCode` / `Vendor`) to an item when the SAP vendor
 > code is known; otherwise vendors are matched by `Email`.
 
