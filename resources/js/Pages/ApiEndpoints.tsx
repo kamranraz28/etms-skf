@@ -24,14 +24,14 @@ const EMPTY_FORM = {
   notes: "",
 };
 
-export default function ApiEndpoints({ endpoints = [], stats = {}, use_dev = false }: any) {
+export default function ApiEndpoints({ endpoints = [], stats = {}, useDev: initialUseDev = false }: any) {
   const sa = useSweetAlert();
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<any>(null);
   const [form, setForm] = useState<any>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [statusFilter, setStatusFilter] = useState("all");
-  const [useDev, setUseDev] = useState(!!use_dev);
+  const [useDev, setUseDev] = useState(!!initialUseDev);
 
   const openNew = () => {
     setEditing(null);
