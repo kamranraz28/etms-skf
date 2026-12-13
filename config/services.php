@@ -28,6 +28,7 @@ return [
         'rfq_maintain_path' => env('SAP_RFQ_MAINTAIN_PATH', 'rfq/maintain'),
         'rfq_document_type' => env('SAP_RFQ_DOCUMENT_TYPE', 'AN'),
         'rfq_maintain_document_type' => env('SAP_RFQ_MAINTAIN_DOCUMENT_TYPE', 'AN'),
+        'rfq_company_code' => env('SAP_RFQ_COMPANY_CODE', '1100'),
 
         // Defaults used when the ETMS vendor record does not carry the value.
         'vendor_defaults' => [

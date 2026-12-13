@@ -194,7 +194,7 @@ class RfqOutboundService
             'DocumentDate' => $cs->approved_at?->format('Ymd') ?? now()->format('Ymd'),
             'PurchaseOrganization' => $pr->purchase_org ?: (string) config('services.sap.vendor_defaults.purchase_organization', '1000'),
             'PurchaseGroup' => (string) ($pr->purchase_group ?? ''),
-            'CompanyCode' => (string) config('services.sap.vendor_defaults.company_code', '1000'),
+            'CompanyCode' => (string) config('services.sap.rfq_company_code', '1100'),
             'Currency' => $currency,
             'QuotationDeadline' => $cs->tender->deadline?->format('Y-m-d') ?? now()->addDays(7)->format('Y-m-d'),
             'ETenderReference' => $reference,
@@ -210,7 +210,7 @@ class RfqOutboundService
             'DocumentDate' => $cs->approved_at?->format('Ymd') ?? now()->format('Ymd'),
             'PurchaseOrganization' => $pr->purchase_org ?: (string) config('services.sap.vendor_defaults.purchase_organization', '1000'),
             'PurchaseGroup' => (string) ($pr->purchase_group ?? ''),
-            'CompanyCode' => (string) config('services.sap.vendor_defaults.company_code', '1000'),
+            'CompanyCode' => (string) config('services.sap.rfq_company_code', '1100'),
             'Currency' => $currency,
             'ETenderReference' => $sync->etender_reference,
         ];
