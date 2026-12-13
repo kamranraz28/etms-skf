@@ -24,6 +24,7 @@ import {
     ShieldCheck,
     KeyRound,
     Tag,
+    Link2,
     Users,
     Workflow,
     X,
@@ -68,6 +69,7 @@ const NAV: NavItem[] = [
   { href: "/app/users", label: "Users & Roles", icon: <ShieldCheck className="h-4 w-4" />, permission: "users.manage", group: "admin" },
   { href: "/app/roles", label: "Roles & Permissions", icon: <KeyRound className="h-4 w-4" />, permission: "roles.manage", group: "admin" },
   { href: "/app/workflow-types", label: "Workflow Types", icon: <Workflow className="h-4 w-4" />, permission: "workflow.manage", group: "admin" },
+  { href: "/app/api-endpoints", label: "API Endpoints", icon: <Link2 className="h-4 w-4" />, permission: "settings.manage", group: "admin" },
   { href: "/app/integration-logs", label: "Integration Log", icon: <Activity className="h-4 w-4" />, permission: "integrations.view", group: "admin" },
   { href: "/app/settings", label: "Settings", icon: <Settings className="h-4 w-4" />, permission: "settings.manage", group: "admin" },
 ];

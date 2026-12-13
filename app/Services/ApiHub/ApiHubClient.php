@@ -4,6 +4,7 @@ namespace App\Services\ApiHub;
 
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
+use App\Models\ApiEndpoint;
 
 /**
  * Client for the Transcom API Hub.
@@ -30,6 +31,14 @@ class ApiHubClient
      */
     public function push(string $operation, array $payload): array
     {
+        $endpoint = $this->endpoint($operation);
+
+        if ($endpoint && ! $endpoint->is_active) {
+            throw new RuntimeException(
+                'API endpoint "' . $endpoint->name . '" is disabled. Enable it in API Endpoints.'
+            );
+        }
+
         $token = $this->token();
         $base = rtrim((string) config('services.apihub.base_url'), '/');
         $url = $base . '/push_data';
@@ -42,11 +51,11 @@ class ApiHubClient
                 ->timeout((int) config('services.apihub.timeout', 30))
                 ->withOptions(['verify' => (bool) config('services.apihub.verify_ssl', true)])
                 ->withHeaders([
-                    'sender' => (string) config('services.apihub.sender', 'e_tender'),
-                    'receiver' => (string) config('services.apihub.receiver', 'skf_sap'),
-                    'companyId' => (string) config('services.apihub.company_id', 'BLL'),
-                    'object' => (string) config('services.apihub.object', 'collection'),
-                    'apiName' => $this->apiName($operation),
+                    'sender' => $this->headerValue($endpoint?->sender, 'services.apihub.sender', 'e_tender'),
+                    'receiver' => $this->headerValue($endpoint?->receiver, 'services.apihub.receiver', 'skf_sap'),
+                    'companyId' => $this->headerValue($endpoint?->company_id, 'services.apihub.company_id', 'BLL'),
+                    'object' => $this->headerValue($endpoint?->object, 'services.apihub.object', 'collection'),
+                    'apiName' => $this->apiName($operation, $endpoint),
                 ])
                 ->post($url, $payload);
         } catch (\Throwable $e) {
@@ -101,17 +110,44 @@ class ApiHubClient
         return $token;
     }
 
-    private function apiName(string $operation): string
+    private function apiName(string $operation, ?ApiEndpoint $endpoint = null): string
     {
+        if ($endpoint) {
+            $name = (bool) config('services.apihub.use_dev', false)
+                ? ($endpoint->dev_api_name ?: $endpoint->api_name)
+                : $endpoint->api_name;
+
+            if (is_string($name) && trim($name) !== '') {
+                return $name;
+            }
+        }
+
         $names = config('services.apihub.api_names.' . $operation);
 
         if (! is_array($names) || $names === []) {
-            throw new RuntimeException('API Hub apiName is not configured for operation "' . $operation . '".');
+            throw new RuntimeException('API Hub apiName is not configured for operation "' . $operation . '". Add it in API Endpoints.');
         }
 
         $useDev = (bool) config('services.apihub.use_dev', false);
 
         return $useDev ? (string) ($names[1] ?? $names[0]) : (string) $names[0];
+    }
+
+    private function endpoint(string $operation): ?ApiEndpoint
+    {
+        try {
+            return ApiEndpoint::where('operation', $operation)->first();
+        } catch (\Throwable) {
+            // The configuration table may not exist yet (e.g. during deploy).
+            return null;
+        }
+    }
+
+    private function headerValue(?string $value, string $configKey, string $default): string
+    {
+        return $value !== null && trim($value) !== ''
+            ? $value
+            : (string) config($configKey, $default);
     }
 
     private function isSuccessful(int $httpStatus, array $json): bool

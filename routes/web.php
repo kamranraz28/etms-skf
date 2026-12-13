@@ -18,6 +18,7 @@ use App\Http\Controllers\VendorProfileController;
 use App\Http\Controllers\ClaimController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\WorkflowTypeController;
+use App\Http\Controllers\ApiEndpointController;
 use App\Http\Controllers\NegotiationController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\RoleController;
@@ -116,6 +117,10 @@ Route::middleware('auth')->prefix('app')->name('app.')->group(function () {
         Route::put('/roles/{role}/permissions', [RoleController::class, 'updatePermissions'])->name('roles.permissions.update')->middleware('permission:roles.manage');
         Route::get('/claims/history', [ClaimController::class, 'history'])->name('claims.history')->middleware('permission:claims.history');
         Route::get('/integration-logs', [IntegrationLogController::class, 'index'])->name('integration-logs.index')->middleware('permission:integrations.view');
+        Route::get('/api-endpoints', [ApiEndpointController::class, 'index'])->name('api-endpoints.index')->middleware('permission:settings.manage');
+        Route::post('/api-endpoints', [ApiEndpointController::class, 'store'])->name('api-endpoints.store')->middleware('permission:settings.manage');
+        Route::put('/api-endpoints/{apiEndpoint}', [ApiEndpointController::class, 'update'])->name('api-endpoints.update')->middleware('permission:settings.manage');
+        Route::delete('/api-endpoints/{apiEndpoint}', [ApiEndpointController::class, 'destroy'])->name('api-endpoints.destroy')->middleware('permission:settings.manage');
         Route::get('/settings', [SettingsController::class, 'index'])->name('settings.index')->middleware('permission:settings.manage');
         Route::put('/settings', [SettingsController::class, 'update'])->name('settings.update')->middleware('permission:settings.manage');
         Route::get('/workflow-types', [WorkflowTypeController::class, 'index'])->name('workflow-types.index')->middleware('permission:workflow.manage');
