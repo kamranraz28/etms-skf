@@ -5,6 +5,7 @@ namespace App\Services\ApiHub;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 use App\Models\ApiEndpoint;
+use App\Models\Setting;
 
 /**
  * Client for the Transcom API Hub.
@@ -113,7 +114,7 @@ class ApiHubClient
     private function apiName(string $operation, ?ApiEndpoint $endpoint = null): string
     {
         if ($endpoint) {
-            $name = (bool) config('services.apihub.use_dev', false)
+            $name = $this->useDev()
                 ? ($endpoint->dev_api_name ?: $endpoint->api_name)
                 : $endpoint->api_name;
 
@@ -128,9 +129,21 @@ class ApiHubClient
             throw new RuntimeException('API Hub apiName is not configured for operation "' . $operation . '". Add it in API Endpoints.');
         }
 
-        $useDev = (bool) config('services.apihub.use_dev', false);
+        return $this->useDev() ? (string) ($names[1] ?? $names[0]) : (string) $names[0];
+    }
 
-        return $useDev ? (string) ($names[1] ?? $names[0]) : (string) $names[0];
+    private function useDev(): bool
+    {
+        try {
+            $setting = Setting::get('apihub_use_dev');
+            if ($setting !== null) {
+                return $setting === 'true';
+            }
+        } catch (\Throwable) {
+            // Settings table not available yet; fall back to env.
+        }
+
+        return (bool) config('services.apihub.use_dev', false);
     }
 
     private function endpoint(string $operation): ?ApiEndpoint

@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useSweetAlert } from "@/components/ui/extended/SweetAlert";
 import { Head, router } from "@inertiajs/react";
-import { Activity, CheckCircle2, Edit3, Link2, PauseCircle, Plus, Trash2 } from "lucide-react";
+import { Activity, CheckCircle2, Edit3, FlaskConical, Globe, Link2, PauseCircle, Plus, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
 
@@ -24,13 +24,14 @@ const EMPTY_FORM = {
   notes: "",
 };
 
-export default function ApiEndpoints({ endpoints = [], stats = {} }: any) {
+export default function ApiEndpoints({ endpoints = [], stats = {}, use_dev = false }: any) {
   const sa = useSweetAlert();
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<any>(null);
   const [form, setForm] = useState<any>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [statusFilter, setStatusFilter] = useState("all");
+  const [useDev, setUseDev] = useState(!!use_dev);
 
   const openNew = () => {
     setEditing(null);
@@ -113,6 +114,22 @@ export default function ApiEndpoints({ endpoints = [], stats = {} }: any) {
       preserveScroll: true,
       onSuccess: () => sa.alert("Deleted", "API endpoint deleted.", "success"),
       onError: (e: any) => sa.alert("Error", Object.values(e).join(", "), "error"),
+    });
+  };
+
+  const switchEnvironment = (checked: boolean) => {
+    setUseDev(checked);
+    router.post("/app/api-endpoints/environment", { use_dev: checked }, {
+      preserveScroll: true,
+      onSuccess: () => sa.alert(
+        "Environment updated",
+        checked ? "Outbound calls will use development API names." : "Outbound calls will use production API names.",
+        "success",
+      ),
+      onError: (e: any) => {
+        setUseDev(!checked);
+        sa.alert("Error", Object.values(e).join(", "), "error");
+      },
     });
   };
 
@@ -236,6 +253,52 @@ export default function ApiEndpoints({ endpoints = [], stats = {} }: any) {
         actions={<Button onClick={openNew} className="gap-1.5"><Plus className="h-4 w-4" /> Add Endpoint</Button>}
       />
 
+      <div className={cn(
+        "panel mb-6 overflow-hidden border",
+        useDev ? "border-warning/30" : "border-success/25",
+      )}>
+        <div className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <div className={cn(
+              "h-10 w-10 rounded-xl flex items-center justify-center shrink-0",
+              useDev ? "bg-warning/10 text-warning" : "bg-success/10 text-success",
+            )}>
+              {useDev ? <FlaskConical className="h-5 w-5" /> : <Globe className="h-5 w-5" />}
+            </div>
+            <div>
+              <div className="text-sm font-bold text-foreground">API Environment</div>
+              <div className="text-xs text-foreground/70 mt-0.5">
+                Outbound calls use the {useDev ? "development" : "production"} API names.
+              </div>
+              <div className="text-[10px] text-foreground/60 mt-1">
+                Inbound SAP → ETMS API names are configured on the API Hub, not here.
+              </div>
+            </div>
+          </div>
+          <div className="flex items-center gap-3 self-end sm:self-auto">
+            <span className={cn(
+              "text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full border",
+              useDev
+                ? "bg-warning/10 text-warning border-warning/25"
+                : "bg-success/10 text-success border-success/25",
+            )}>
+              {useDev ? "Development" : "Production"}
+            </span>
+            <button
+              type="button"
+              onClick={() => switchEnvironment(!useDev)}
+              className={`relative h-6 w-11 rounded-full transition-colors duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2 ${useDev ? "bg-warning" : "bg-muted-foreground/30"}`}
+              role="switch"
+              aria-checked={useDev}
+              aria-label="Use development API names"
+              title={useDev ? "Switch to production API names" : "Switch to development API names"}
+            >
+              <span className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow-md transition-all duration-300 ${useDev ? "translate-x-5" : "translate-x-0"}`} />
+            </button>
+          </div>
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6 stagger-children">
         {summaryCards.map((card, i) => (
           <div key={i} className="relative bg-card border border-border/50 rounded-2xl p-4 overflow-hidden hover-lift">
@@ -253,8 +316,8 @@ export default function ApiEndpoints({ endpoints = [], stats = {} }: any) {
       <div className="rounded-xl border border-info/25 bg-info/5 px-4 py-3 mb-6 flex items-start gap-2">
         <Activity className="h-4 w-4 text-info shrink-0 mt-0.5" />
         <p className="text-[11px] text-foreground/80 leading-relaxed">
-          Changes take effect immediately. Disabling an endpoint blocks its integration calls.
-          Deleting one falls back to the built-in configuration value, if available.
+          Changes take effect immediately. API names are case-sensitive and must match the API Hub exactly.
+          Disabling an endpoint blocks its integration calls. Deleting one falls back to the built-in configuration value, if available.
           The operation key is used by application code and cannot be changed after creation.
         </p>
       </div>

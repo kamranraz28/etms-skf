@@ -476,7 +476,28 @@ Replace `material-master.json` with the payload file for the relevant API.
 
 ---
 
-## 9. Support
+## 9. API Hub API names
+
+Names are case-sensitive and must match the API Hub exactly.
+
+| Direction | Integration | Production | Dev |
+|---|---|---|---|
+| SAP → ETMS | Display PR | `display_pr_outbound_api` | `display_pr_outbound_api_dev` |
+| SAP → ETMS | Create Vendor (vendor outbound) | `create_vendoroutbound_api` | `create_vendoroutbound_api_dev` |
+| SAP → ETMS | Approved Manufacturer List (MPN) | `approved_manufacturer_list_mpn_list` | `approved_manufacturer_list_mpn_list_dev` |
+| SAP → ETMS | Material Master creation | `material_master_data_creation_to_etender` | `material_master_data_creation_to_etender_dev` |
+| ETMS → SAP | Create Vendor | `create_vendorinbound_api` | `create_vendorinbound_api_dev` |
+| ETMS → SAP | Create RFQ | `etender_create_rfq_inbound_api` | `etender_create_rfq_inbound_api_dev` |
+| ETMS → SAP | Maintain RFQ | `etender_maintain_rfq_inbound_api` | `etender_maintain_rfq_inbound_api_dev` |
+| ETMS → SAP | Create PO | `etender_create_po_inbound_api` | `etender_create_po_inbound_api_dev` |
+
+- **ETMS → SAP** names are managed in **Administration → API Endpoints**.
+- **SAP → ETMS** names are configured on the API Hub; ETMS only needs the inbound endpoint.
+- Switch between production and development names in **Administration → API Endpoints → API Environment**.
+
+---
+
+## 10. Support
 
 For connectivity issues, credential rotation, IP allowlisting or unexpected
 `5xx` responses, contact the ETMS integration administrator.

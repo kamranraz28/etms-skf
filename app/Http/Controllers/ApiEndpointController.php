@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\ApiEndpoint;
+use App\Models\Setting;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
@@ -18,7 +19,24 @@ class ApiEndpointController extends Controller
             'inactive' => $endpoints->where('is_active', false)->count(),
         ];
 
-        return Inertia::render('ApiEndpoints', compact('endpoints', 'stats'));
+        $useDevSetting = Setting::get('apihub_use_dev');
+        $useDev = $useDevSetting === null
+            ? (bool) config('services.apihub.use_dev', false)
+            : $useDevSetting === 'true';
+
+        return Inertia::render('ApiEndpoints', compact('endpoints', 'stats', 'useDev'));
+    }
+
+    public function updateEnvironment(Request $r)
+    {
+        $data = $r->validate(['use_dev' => 'required|boolean']);
+
+        Setting::set('apihub_use_dev', $data['use_dev'] ? 'true' : 'false');
+
+        return back()->with(
+            'success',
+            'API environment switched to ' . ($data['use_dev'] ? 'development' : 'production') . '.'
+        );
     }
 
     public function store(Request $r)

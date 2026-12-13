@@ -119,6 +119,7 @@ Route::middleware('auth')->prefix('app')->name('app.')->group(function () {
         Route::get('/integration-logs', [IntegrationLogController::class, 'index'])->name('integration-logs.index')->middleware('permission:integrations.view');
         Route::get('/api-endpoints', [ApiEndpointController::class, 'index'])->name('api-endpoints.index')->middleware('permission:settings.manage');
         Route::post('/api-endpoints', [ApiEndpointController::class, 'store'])->name('api-endpoints.store')->middleware('permission:settings.manage');
+        Route::post('/api-endpoints/environment', [ApiEndpointController::class, 'updateEnvironment'])->name('api-endpoints.environment')->middleware('permission:settings.manage');
         Route::put('/api-endpoints/{apiEndpoint}', [ApiEndpointController::class, 'update'])->name('api-endpoints.update')->middleware('permission:settings.manage');
         Route::delete('/api-endpoints/{apiEndpoint}', [ApiEndpointController::class, 'destroy'])->name('api-endpoints.destroy')->middleware('permission:settings.manage');
         Route::get('/settings', [SettingsController::class, 'index'])->name('settings.index')->middleware('permission:settings.manage');

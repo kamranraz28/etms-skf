@@ -68,10 +68,10 @@ return [
 
         // [production apiName, dev apiName] from docs/Api name.xlsx.
         'api_names' => [
-            'vendor_create' => ['Create_VendorInbound_API', 'Create_VendorInbound_API_dev'],
-            'rfq_create' => ['eTender_Create_RFQ__Inbound_API', 'eTender_Create_RFQ__Inbound_API_dev'],
-            'rfq_maintain' => ['eTender_Maintain_RFQ__Inbound_API', 'eTender_Maintain_RFQ__Inbound_API_dev'],
-            'po_create' => ['eTender_Create_PO_Inbound_API_', 'eTender_Create_PO_Inbound_API__dev'],
+            'vendor_create' => ['create_vendorinbound_api', 'create_vendorinbound_api_dev'],
+            'rfq_create' => ['etender_create_rfq_inbound_api', 'etender_create_rfq_inbound_api_dev'],
+            'rfq_maintain' => ['etender_maintain_rfq_inbound_api', 'etender_maintain_rfq_inbound_api_dev'],
+            'po_create' => ['etender_create_po_inbound_api', 'etender_create_po_inbound_api_dev'],
         ],
     ],
 ];
