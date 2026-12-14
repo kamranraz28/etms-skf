@@ -15,6 +15,8 @@ import { usePermissions } from "@/lib/permissions";
 import { Pencil, Plus, ShieldCheck, ShieldOff, Trash2, Building2, Users, Clock, Ban, Tag, Upload } from "lucide-react";
 import { useMemo, useState } from "react";
 
+const ACCOUNT_GROUP_OPTIONS = ["ZIMP", "ZIMS", "ZLOC", "ZLOS"];
+
 export default function Vendors({ vendors, categories, workflowTypes = [] }: any) {
   const { props } = usePage<PageSharedProps>();
   const errors = (props as any).errors || {};
@@ -259,7 +261,22 @@ export default function Vendors({ vendors, categories, workflowTypes = [] }: any
                   </div>
                   <div className="space-y-1.5">
                     <Label className="text-xs font-semibold uppercase tracking-wide text-foreground/70">Vendor Account Group</Label>
-                    <Input className={errors.account_group && "border-destructive"} value={form.account_group} onChange={(e) => setForm({ ...form, account_group: e.target.value.toUpperCase() })} placeholder="e.g. Z001" maxLength={20} />
+                    <select
+                      value={form.account_group}
+                      onChange={(e) => setForm({ ...form, account_group: e.target.value })}
+                      className={cn(
+                        "w-full h-10 rounded-xl border border-border bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-accent/25",
+                        errors.account_group && "border-destructive",
+                      )}
+                    >
+                      <option value="">— Select account group —</option>
+                      {ACCOUNT_GROUP_OPTIONS.map((group) => (
+                        <option key={group} value={group}>{group}</option>
+                      ))}
+                      {form.account_group && !ACCOUNT_GROUP_OPTIONS.includes(form.account_group) && (
+                        <option value={form.account_group}>{form.account_group} (current)</option>
+                      )}
+                    </select>
                     {errors.account_group && <p className="text-xs text-destructive">{errors.account_group}</p>}
                   </div>
                   <div className="space-y-1.5">
