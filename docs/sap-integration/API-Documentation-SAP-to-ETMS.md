@@ -532,6 +532,7 @@ Names are case-sensitive and must match the API Hub exactly.
 - **ETMS → SAP** names are managed in **Administration → API Endpoints**.
 - **SAP → ETMS** names are configured on the API Hub; ETMS only needs the inbound endpoint.
 - Switch between production and development names in **Administration → API Endpoints → API Environment**.
+- The Hub `object` header defaults to the selected API name. Use the endpoint's **Object Override** field only when a different value is required.
 
 ---
 

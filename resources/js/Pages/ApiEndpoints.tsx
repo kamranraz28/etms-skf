@@ -195,7 +195,7 @@ export default function ApiEndpoints({ endpoints = [], stats = {}, useDev: initi
           <div><span className="text-foreground/50">Sender:</span> {row.sender || "default"}</div>
           <div><span className="text-foreground/50">Receiver:</span> {row.receiver || "default"}</div>
           {(row.company_id || row.object) && (
-            <div className="font-mono">{row.company_id || "—"} / {row.object || "—"}</div>
+            <div className="font-mono">{row.company_id || "—"} / {row.object || "API name"}</div>
           )}
         </div>
       ),
@@ -317,6 +317,7 @@ export default function ApiEndpoints({ endpoints = [], stats = {}, useDev: initi
         <Activity className="h-4 w-4 text-info shrink-0 mt-0.5" />
         <p className="text-[11px] text-foreground/80 leading-relaxed">
           Changes take effect immediately. API names are case-sensitive and must match the API Hub exactly.
+          The Hub <span className="font-mono">object</span> header defaults to the selected API name.
           Disabling an endpoint blocks its integration calls. Deleting one falls back to the built-in configuration value, if available.
           The operation key is used by application code and cannot be changed after creation.
         </p>
@@ -425,8 +426,9 @@ export default function ApiEndpoints({ endpoints = [], stats = {}, useDev: initi
                   <Input value={form.company_id} onChange={(e) => setForm({ ...form, company_id: e.target.value })} placeholder="Use global default" className="font-mono" />
                 </div>
                 <div className="space-y-1.5">
-                  <Label>Object</Label>
-                  <Input value={form.object} onChange={(e) => setForm({ ...form, object: e.target.value })} placeholder="Use global default" className="font-mono" />
+                  <Label>Object Override</Label>
+                  <Input value={form.object} onChange={(e) => setForm({ ...form, object: e.target.value })} placeholder="Defaults to API name" className="font-mono" />
+                  <p className="text-[10px] text-foreground/60">Leave blank to send the selected API name as the Hub <span className="font-mono">object</span> header.</p>
                 </div>
               </div>
 

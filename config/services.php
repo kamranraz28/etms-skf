@@ -62,7 +62,6 @@ return [
         'receiver' => env('APIHUB_RECEIVER', 'skf_sap'),
         // Hub routing values (confirm with the client if they differ).
         'company_id' => env('APIHUB_COMPANY_ID', 'BLL'),
-        'object' => env('APIHUB_OBJECT', 'collection'),
         'use_dev' => filter_var(env('APIHUB_USE_DEV', false), FILTER_VALIDATE_BOOLEAN),
         'verify_ssl' => filter_var(env('APIHUB_VERIFY_SSL', true), FILTER_VALIDATE_BOOLEAN),
         'timeout' => (int) env('APIHUB_TIMEOUT', 30),

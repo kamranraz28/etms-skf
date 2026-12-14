@@ -44,6 +44,7 @@ class ApiHubClient
         $base = rtrim((string) config('services.apihub.base_url'), '/');
         $url = $base . '/push_data';
         $start = microtime(true);
+        $apiName = $this->apiName($operation, $endpoint);
 
         try {
             $response = Http::withToken($token)
@@ -55,8 +56,10 @@ class ApiHubClient
                     'sender' => $this->headerValue($endpoint?->sender, 'services.apihub.sender', 'e_tender'),
                     'receiver' => $this->headerValue($endpoint?->receiver, 'services.apihub.receiver', 'skf_sap'),
                     'companyId' => $this->headerValue($endpoint?->company_id, 'services.apihub.company_id', 'BLL'),
-                    'object' => $this->headerValue($endpoint?->object, 'services.apihub.object', 'collection'),
-                    'apiName' => $this->apiName($operation, $endpoint),
+                    // API Hub object follows the API name unless the endpoint
+                    // explicitly overrides it.
+                    'object' => $endpoint?->object ?: $apiName,
+                    'apiName' => $apiName,
                 ])
                 ->post($url, $payload);
         } catch (\Throwable $e) {
