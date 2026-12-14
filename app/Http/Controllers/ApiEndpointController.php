@@ -89,8 +89,6 @@ class ApiEndpointController extends Controller
             'dev_api_name' => 'nullable|string|max:255',
             'sender' => 'nullable|string|max:80',
             'receiver' => 'nullable|string|max:80',
-            'company_id' => 'nullable|string|max:80',
-            'object' => 'nullable|string|max:80',
             'is_active' => 'nullable|boolean',
             'notes' => 'nullable|string|max:2000',
         ];

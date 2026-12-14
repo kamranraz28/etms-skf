@@ -18,8 +18,6 @@ const EMPTY_FORM = {
   dev_api_name: "",
   sender: "",
   receiver: "",
-  company_id: "",
-  object: "",
   is_active: true,
   notes: "",
 };
@@ -48,8 +46,6 @@ export default function ApiEndpoints({ endpoints = [], stats = {}, useDev: initi
       dev_api_name: row.dev_api_name ?? "",
       sender: row.sender ?? "",
       receiver: row.receiver ?? "",
-      company_id: row.company_id ?? "",
-      object: row.object ?? "",
       is_active: !!row.is_active,
       notes: row.notes ?? "",
     });
@@ -81,8 +77,6 @@ export default function ApiEndpoints({ endpoints = [], stats = {}, useDev: initi
       dev_api_name: form.dev_api_name.trim() || null,
       sender: form.sender.trim() || null,
       receiver: form.receiver.trim() || null,
-      company_id: form.company_id.trim() || null,
-      object: form.object.trim() || null,
       is_active: !!form.is_active,
       notes: form.notes.trim() || null,
     };
@@ -192,11 +186,9 @@ export default function ApiEndpoints({ endpoints = [], stats = {}, useDev: initi
       sortable: false,
       render: (row: any) => (
         <div className="text-[10px] text-foreground/70 space-y-0.5 whitespace-nowrap">
-          <div><span className="text-foreground/50">Sender:</span> {row.sender || "default"}</div>
-          <div><span className="text-foreground/50">Receiver:</span> {row.receiver || "default"}</div>
-          {(row.company_id || row.object) && (
-            <div className="font-mono">{row.company_id || "—"} / {row.object || "API name"}</div>
-          )}
+          <div><span className="text-foreground/50">Sender:</span> {row.sender || "e_tender"}</div>
+          <div><span className="text-foreground/50">Receiver:</span> {row.receiver || "skf_sap"}</div>
+          <div><span className="text-foreground/50">Company:</span> SK+F</div>
         </div>
       ),
     },
@@ -317,7 +309,7 @@ export default function ApiEndpoints({ endpoints = [], stats = {}, useDev: initi
         <Activity className="h-4 w-4 text-info shrink-0 mt-0.5" />
         <p className="text-[11px] text-foreground/80 leading-relaxed">
           Changes take effect immediately. API names are case-sensitive and must match the API Hub exactly.
-          The Hub <span className="font-mono">object</span> header defaults to the selected API name.
+          The Hub <span className="font-mono">object</span> header always follows the selected API name, and the company ID is fixed to <span className="font-mono">SK+F</span>.
           Disabling an endpoint blocks its integration calls. Deleting one falls back to the built-in configuration value, if available.
           The operation key is used by application code and cannot be changed after creation.
         </p>
@@ -415,20 +407,11 @@ export default function ApiEndpoints({ endpoints = [], stats = {}, useDev: initi
               <div className="grid sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
                   <Label>Sender</Label>
-                  <Input value={form.sender} onChange={(e) => setForm({ ...form, sender: e.target.value })} placeholder="Use global default" className="font-mono" />
+                  <Input value={form.sender} onChange={(e) => setForm({ ...form, sender: e.target.value })} placeholder="e_tender" className="font-mono" />
                 </div>
                 <div className="space-y-1.5">
                   <Label>Receiver</Label>
-                  <Input value={form.receiver} onChange={(e) => setForm({ ...form, receiver: e.target.value })} placeholder="Use global default" className="font-mono" />
-                </div>
-                <div className="space-y-1.5">
-                  <Label>Company ID</Label>
-                  <Input value={form.company_id} onChange={(e) => setForm({ ...form, company_id: e.target.value })} placeholder="Use global default" className="font-mono" />
-                </div>
-                <div className="space-y-1.5">
-                  <Label>Object Override</Label>
-                  <Input value={form.object} onChange={(e) => setForm({ ...form, object: e.target.value })} placeholder="Defaults to API name" className="font-mono" />
-                  <p className="text-[10px] text-foreground/60">Leave blank to send the selected API name as the Hub <span className="font-mono">object</span> header.</p>
+                  <Input value={form.receiver} onChange={(e) => setForm({ ...form, receiver: e.target.value })} placeholder="skf_sap" className="font-mono" />
                 </div>
               </div>
 

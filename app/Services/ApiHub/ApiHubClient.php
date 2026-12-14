@@ -55,10 +55,9 @@ class ApiHubClient
                 ->withHeaders([
                     'sender' => $this->headerValue($endpoint?->sender, 'services.apihub.sender', 'e_tender'),
                     'receiver' => $this->headerValue($endpoint?->receiver, 'services.apihub.receiver', 'skf_sap'),
-                    'companyId' => $this->headerValue($endpoint?->company_id, 'services.apihub.company_id', 'BLL'),
-                    // API Hub object follows the API name unless the endpoint
-                    // explicitly overrides it.
-                    'object' => $endpoint?->object ?: $apiName,
+                    'companyId' => 'SK+F',
+                    // API Hub object always follows the selected API name.
+                    'object' => $apiName,
                     'apiName' => $apiName,
                 ])
                 ->post($url, $payload);
