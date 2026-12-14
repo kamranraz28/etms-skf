@@ -150,7 +150,7 @@ class VendorOutboundService
             'VendorInbound' => [
                 'VendorRole' => $this->cut($defaults['vendor_role'] ?? 'FN00', 4),
                 'VendorAccountGroup' => $this->cut($vendor->account_group ?: ($defaults['account_group'] ?? 'SUP'), 4),
-                'CompanyCode' => $this->cut($vendor->company_code ?: ($defaults['company_code'] ?? '1000'), 4),
+                'CompanyCode' => '1100',
                 'PurchaseOrganization' => $this->cut($vendor->purchase_org ?: ($defaults['purchase_organization'] ?? '1000'), 4),
                 'Items' => [[
                     'Email' => $this->cut($vendor->email, 50),
