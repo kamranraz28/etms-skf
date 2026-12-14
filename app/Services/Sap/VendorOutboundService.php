@@ -175,7 +175,7 @@ class VendorOutboundService
                 'Street' => $this->cut($vendor->street, 35),
                 'Language' => $this->cut($vendor->language ?: ($defaults['language'] ?? 'EN'), 2),
                 'CompanyCode' => '1100',
-                'ReconAccount' => $this->cut($meta['recon_account'] ?? ($defaults['recon_account'] ?? '0016000000'), 10),
+                'ReconAccount' => $this->cut($meta['recon_account'] ?? '160000', 10),
                 'SortKey' => $this->cut($meta['sort_key'] ?? ($defaults['sort_key'] ?? '001'), 3),
                 'PurchaseOrganization' => $this->cut($purchaseOrg, 4),
                 'Currency' => $this->cut($vendor->currency ?: ($defaults['currency'] ?? 'BDT'), 3),

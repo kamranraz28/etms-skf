@@ -36,7 +36,7 @@ return [
             'account_group' => env('SAP_VENDOR_ACCOUNT_GROUP', 'SUP'),
             'company_code' => env('SAP_COMPANY_CODE', '1000'),
             'purchase_organization' => env('SAP_PURCHASE_ORG', '1000'),
-            'recon_account' => env('SAP_VENDOR_RECON_ACCOUNT', '0016000000'),
+            'recon_account' => env('SAP_VENDOR_RECON_ACCOUNT', '160000'),
             'sort_key' => env('SAP_VENDOR_SORT_KEY', '001'),
             'language' => env('SAP_VENDOR_LANGUAGE', 'EN'),
             'currency' => env('SAP_VENDOR_CURRENCY', 'BDT'),
