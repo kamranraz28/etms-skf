@@ -3,6 +3,7 @@
 namespace App\Services\Sap;
 
 use App\Models\Vendor;
+use App\Models\VendorAccountGroup;
 use App\Services\ApiHub\ApiHubClient;
 use App\Support\IntegrationLogger;
 use Illuminate\Http\Request;
@@ -145,13 +146,28 @@ class VendorOutboundService
     {
         $defaults = config('services.sap.vendor_defaults', []);
         $meta = $vendor->erp_meta ?? [];
+        $accountGroup = $this->cut($vendor->account_group ?: ($defaults['account_group'] ?? 'SUP'), 4);
+
+        // Purchase organization follows the account-group mapping unless the
+        // vendor record carries an explicit value.
+        $mappedPurchaseOrg = null;
+        if ($accountGroup !== '') {
+            try {
+                $mappedPurchaseOrg = VendorAccountGroup::where('code', $accountGroup)->value('purchase_organization');
+            } catch (\Throwable) {
+                // Mapping table unavailable; fall back to the default below.
+            }
+        }
+        $purchaseOrg = $vendor->purchase_org
+            ?: $mappedPurchaseOrg
+            ?: ($defaults['purchase_organization'] ?? '1000');
 
         return [
             'VendorInbound' => [
                 'VendorRole' => $this->cut($defaults['vendor_role'] ?? 'FN00', 4),
-                'VendorAccountGroup' => $this->cut($vendor->account_group ?: ($defaults['account_group'] ?? 'SUP'), 4),
+                'VendorAccountGroup' => $accountGroup,
                 'CompanyCode' => '1100',
-                'PurchaseOrganization' => $this->cut($vendor->purchase_org ?: ($defaults['purchase_organization'] ?? '1000'), 4),
+                'PurchaseOrganization' => $this->cut($purchaseOrg, 4),
                 'Items' => [[
                     'Email' => $this->cut($vendor->email, 50),
                     'CountryRegionKey' => $this->cut($vendor->country, 2),
