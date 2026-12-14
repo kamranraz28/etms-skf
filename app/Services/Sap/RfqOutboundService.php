@@ -174,7 +174,7 @@ class RfqOutboundService
             'MaterialCode' => (string) ($materialCode ?? ''),
             $quantityKey => number_format((float) $selection->qty, 3, '.', ''),
             'BaseUnitOfMeasure' => $baseUom,
-            'DeliveryDate' => $prItem['delivery_date'] ?? now()->addDays(14)->format('Y-m-d'),
+            'DeliveryDate' => $this->date($prItem['delivery_date'] ?? now()->addDays(14)),
             'NetPrice' => number_format((float) $selection->unit_price, 2, '.', ''),
             'Per' => '1',
             'OrderUnitOfMeasure' => $baseUom,
@@ -191,12 +191,12 @@ class RfqOutboundService
         return ['Create_RFQ' => [
             'DocumentType' => (string) config('services.sap.rfq_document_type', 'AN'),
             'Vendor' => $vendor->erp_code,
-            'DocumentDate' => $cs->approved_at?->format('Ymd') ?? now()->format('Ymd'),
+            'DocumentDate' => $this->date($cs->approved_at ?? now()),
             'PurchaseOrganization' => $pr->purchase_org ?: (string) config('services.sap.vendor_defaults.purchase_organization', '1000'),
             'PurchaseGroup' => (string) ($pr->purchase_group ?? ''),
             'CompanyCode' => (string) config('services.sap.rfq_company_code', '1100'),
             'Currency' => $currency,
-            'QuotationDeadline' => $cs->tender->deadline?->format('Y-m-d') ?? now()->addDays(7)->format('Y-m-d'),
+            'QuotationDeadline' => $this->date($cs->tender->deadline ?? now()->addDays(7)),
             'ETenderReference' => $reference,
             'Items' => $items,
         ]];
@@ -207,7 +207,7 @@ class RfqOutboundService
         $payload = [
             'DocumentType' => (string) config('services.sap.rfq_maintain_document_type', 'AN'),
             'Vendor' => $vendor->erp_code,
-            'DocumentDate' => $cs->approved_at?->format('Ymd') ?? now()->format('Ymd'),
+            'DocumentDate' => $this->date($cs->approved_at ?? now()),
             'PurchaseOrganization' => $pr->purchase_org ?: (string) config('services.sap.vendor_defaults.purchase_organization', '1000'),
             'PurchaseGroup' => (string) ($pr->purchase_group ?? ''),
             'CompanyCode' => (string) config('services.sap.rfq_company_code', '1100'),
@@ -225,6 +225,24 @@ class RfqOutboundService
         $payload['Item'] = $items;
 
         return ['Maintain_RFQ' => $payload];
+    }
+
+    /** Format all RFQ dates as DD.MM.YYYY. */
+    private function date(mixed $value): string
+    {
+        if ($value === null || $value === '') {
+            return '';
+        }
+
+        if ($value instanceof \DateTimeInterface) {
+            return $value->format('d.m.Y');
+        }
+
+        try {
+            return \Carbon\Carbon::parse($value)->format('d.m.Y');
+        } catch (\Throwable) {
+            return (string) $value;
+        }
     }
 
     private function preflight(Request $request, string $action, string $reference, string $message): RuntimeException
