@@ -42,7 +42,7 @@ return [
             'currency' => env('SAP_VENDOR_CURRENCY', 'BDT'),
             'gr_based_invoice' => env('SAP_VENDOR_GR_BASED_INVOICE', 'X'),
             'supplier_schema_group' => env('SAP_VENDOR_SCHEMA_GROUP', '01'),
-            'payment_terms' => env('SAP_VENDOR_PAYMENT_TERMS', 'Z030'),
+            'payment_terms' => env('SAP_VENDOR_PAYMENT_TERMS', 'Z007'),
         ],
     ],
 

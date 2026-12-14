@@ -181,7 +181,7 @@ class VendorOutboundService
                 'Currency' => $this->cut($vendor->currency ?: ($defaults['currency'] ?? 'BDT'), 3),
                 'GRBasedInvoiceVerification' => $this->cut($meta['gr_based_invoice_verification'] ?? ($defaults['gr_based_invoice'] ?? 'X'), 1),
                 'SupplierSchemaGroup' => $this->cut($meta['supplier_schema_group'] ?? ($defaults['supplier_schema_group'] ?? '01'), 2),
-                'PaymentTermsPurchasing' => $this->cut($vendor->payment_terms ?: ($defaults['payment_terms'] ?? 'Z030'), 4),
+                'PaymentTermsPurchasing' => $this->cut($vendor->payment_terms ?: 'Z007', 4),
                 'ReturnSupplier' => $this->cut($meta['return_supplier'] ?? '', 1),
                 'ExternalBPNumber' => $this->cut($meta['external_bp_number'] ?? '', 20),
                 'Items' => [[
