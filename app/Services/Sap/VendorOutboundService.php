@@ -148,19 +148,25 @@ class VendorOutboundService
         $meta = $vendor->erp_meta ?? [];
         $accountGroup = $this->cut($vendor->account_group ?: ($defaults['account_group'] ?? 'SUP'), 4);
 
-        // Purchase organization follows the account-group mapping unless the
-        // vendor record carries an explicit value.
-        $mappedPurchaseOrg = null;
+        // Account-group mapping drives the vendor master header fields.
+        $mapping = null;
         if ($accountGroup !== '') {
             try {
-                $mappedPurchaseOrg = VendorAccountGroup::where('code', $accountGroup)->value('purchase_organization');
+                $mapping = VendorAccountGroup::where('code', $accountGroup)->first();
             } catch (\Throwable) {
-                // Mapping table unavailable; fall back to the default below.
+                // Mapping table unavailable; fall back to the vendor/default values.
             }
         }
-        $purchaseOrg = $vendor->purchase_org
-            ?: $mappedPurchaseOrg
+
+        $purchaseOrg = $mapping?->purchase_organization
+            ?: $vendor->purchase_org
             ?: ($defaults['purchase_organization'] ?? '1000');
+        $reconAccount = $mapping?->recon_account
+            ?: ($meta['recon_account'] ?? '160000');
+        $supplierSchemaGroup = $mapping?->supplier_schema_group
+            ?: ($meta['supplier_schema_group'] ?? ($defaults['supplier_schema_group'] ?? '01'));
+        $paymentTerms = $mapping?->payment_terms
+            ?: ($vendor->payment_terms ?: 'Z007');
 
         return [
             'VendorMaster' => [[
@@ -175,13 +181,13 @@ class VendorOutboundService
                 'Street' => $this->cut($vendor->street, 35),
                 'Language' => $this->cut($vendor->language ?: ($defaults['language'] ?? 'EN'), 2),
                 'CompanyCode' => '1100',
-                'ReconAccount' => $this->cut($meta['recon_account'] ?? '160000', 10),
+                'ReconAccount' => $this->cut($reconAccount, 10),
                 'SortKey' => $this->cut($meta['sort_key'] ?? ($defaults['sort_key'] ?? '001'), 3),
                 'PurchaseOrganization' => $this->cut($purchaseOrg, 4),
                 'Currency' => $this->cut($vendor->currency ?: ($defaults['currency'] ?? 'BDT'), 3),
                 'GRBasedInvoiceVerification' => $this->cut($meta['gr_based_invoice_verification'] ?? ($defaults['gr_based_invoice'] ?? 'X'), 1),
-                'SupplierSchemaGroup' => $this->cut($meta['supplier_schema_group'] ?? ($defaults['supplier_schema_group'] ?? '01'), 2),
-                'PaymentTermsPurchasing' => $this->cut($vendor->payment_terms ?: 'Z007', 4),
+                'SupplierSchemaGroup' => $this->cut($supplierSchemaGroup, 2),
+                'PaymentTermsPurchasing' => $this->cut($paymentTerms, 4),
                 'ReturnSupplier' => $this->cut($meta['return_supplier'] ?? '', 1),
                 'ExternalBPNumber' => $this->cut($meta['external_bp_number'] ?? '', 20),
                 'Items' => [[

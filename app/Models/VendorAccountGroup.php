@@ -11,5 +11,8 @@ class VendorAccountGroup extends Model
 
     protected $table = 'vendor_account_groups';
 
-    protected $fillable = ['code', 'description', 'purchase_organization'];
+    protected $fillable = [
+        'code', 'description', 'purchase_organization',
+        'supplier_schema_group', 'recon_account', 'payment_terms',
+    ];
 }

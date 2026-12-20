@@ -27,16 +27,19 @@ class VendorMapper
         $accountGroup = SapPayload::string($headerValue(['VendorAccountGroup', 'KTOKK']));
         $payloadPurchaseOrg = SapPayload::string($headerValue(['PurchaseOrganization', 'EKORG']));
 
-        // SAP account groups carry the default purchase organization. The
-        // table is seeded and can be extended without touching the API code.
-        $mappedPurchaseOrg = null;
+        // SAP account groups carry the default purchase organization and
+        // header values (schema group, recon account, payment terms).
+        $mapping = null;
         if ($accountGroup) {
             try {
-                $mappedPurchaseOrg = VendorAccountGroup::where('code', $accountGroup)->value('purchase_organization');
+                $mapping = VendorAccountGroup::where('code', $accountGroup)->first();
             } catch (\Throwable) {
                 // Table not available during deploy; fall back to the payload.
             }
         }
+        $payloadPaymentTerms = SapPayload::string($headerValue(['PaymentTerms', 'PaymentTermsPurchasing', 'ZTERM']));
+        $payloadReconAccount = SapPayload::string(SapPayload::get($item, ['ReconAccount', 'AKONT']));
+        $payloadSchemaGroup = SapPayload::string(SapPayload::get($item, ['SupplierSchemaGroup', 'KALSK']));
 
         return [
             'name' => $name,
@@ -57,16 +60,16 @@ class VendorMapper
             'language' => SapPayload::string(SapPayload::get($item, ['Language', 'SPRAS'])),
             'account_group' => $accountGroup,
             'company_code' => '1100',
-            'purchase_org' => $mappedPurchaseOrg ?: $payloadPurchaseOrg,
+            'purchase_org' => $mapping?->purchase_organization ?: $payloadPurchaseOrg,
             'currency' => SapPayload::string($headerValue(['Currency', 'WAERS'])),
-            'payment_terms' => SapPayload::string($headerValue(['PaymentTerms', 'PaymentTermsPurchasing', 'ZTERM'])),
+            'payment_terms' => $mapping?->payment_terms ?: $payloadPaymentTerms,
             'vendor_role' => SapPayload::string(SapPayload::get($item, ['VendorRole']) ?? SapPayload::get($header, ['VendorRole'])),
             'erp_meta' => array_filter([
                 'name1' => SapPayload::string(SapPayload::get($item, ['Name1'])),
-                'recon_account' => SapPayload::string(SapPayload::get($item, ['ReconAccount', 'AKONT'])),
+                'recon_account' => $mapping?->recon_account ?: $payloadReconAccount,
                 'sort_key' => SapPayload::string(SapPayload::get($item, ['SortKey', 'ZUAWA'])),
                 'gr_based_invoice_verification' => SapPayload::string(SapPayload::get($item, ['GRBasedInvoiceVerification', 'WEBRE'])),
-                'supplier_schema_group' => SapPayload::string(SapPayload::get($item, ['SupplierSchemaGroup', 'KALSK'])),
+                'supplier_schema_group' => $mapping?->supplier_schema_group ?: $payloadSchemaGroup,
                 'return_supplier' => SapPayload::string(SapPayload::get($item, ['ReturnSupplier', 'KZRET'])),
                 'vat_registration_number' => SapPayload::string($stat(['VATRegistrationNumber', 'VAT', 'VATNo'])),
                 'external_bp_number' => SapPayload::string(SapPayload::get($item, ['ExternalBPNumber', 'ExternalBusinessPartnerNumber'])),
