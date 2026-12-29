@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { router, Head, usePage } from "@inertiajs/react";
 import { AppShell } from "@/components/AppShell";
 import { PageHeader } from "@/components/PageHeader";
@@ -9,13 +9,16 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useSweetAlert } from "@/components/ui/extended/SweetAlert";
-import { ArrowLeft, Gavel, FileText, CheckSquare, Square, Info } from "lucide-react";
+import { ArrowLeft, Gavel, FileText, CheckSquare, Square, Info, Search, ChevronDown, X } from "lucide-react";
 
 export default function TenderNew({ prs, categories, preselect_pr }: any) {
   const { props } = usePage();
   const errors = (props as any).errors || {};
   const sa = useSweetAlert();
   const [prId, setPrId] = useState(preselect_pr ?? "");
+  const [prSearch, setPrSearch] = useState("");
+  const [prOpen, setPrOpen] = useState(false);
+  const prDropdownRef = useRef<HTMLDivElement>(null);
   const [tenderNumber, setTenderNumber] = useState(`TND-${new Date().getFullYear()}-${Math.floor(100+Math.random()*900)}`);
   const [description, setDescription] = useState("");
   const [deadline, setDeadline] = useState(() => { const d = new Date(); d.setDate(d.getDate()+7); return d.toISOString().slice(0,16); });
@@ -52,6 +55,36 @@ export default function TenderNew({ prs, categories, preselect_pr }: any) {
   }, [items, assignments]);
 
   useEffect(() => { setItemCategoryMap({}); setSelectedItems(new Set(pendingIndices)); }, [prId, pendingIndices]);
+
+  // Searchable requisition dropdown: filters in real time by PR number/title.
+  const availablePrs = useMemo(
+    () => prs.filter((p: any) => p.derived_status !== "tendered"),
+    [prs]
+  );
+  const filteredPrs = useMemo(() => {
+    const q = prSearch.trim().toLowerCase();
+    if (!q) return availablePrs;
+    return availablePrs.filter((p: any) =>
+      `${p.pr_number ?? ""} ${p.title ?? ""}`.toLowerCase().includes(q)
+    );
+  }, [availablePrs, prSearch]);
+
+  useEffect(() => {
+    const onOutside = (e: MouseEvent) => {
+      if (prDropdownRef.current && !prDropdownRef.current.contains(e.target as Node)) {
+        setPrOpen(false);
+        setPrSearch("");
+      }
+    };
+    document.addEventListener("mousedown", onOutside);
+    return () => document.removeEventListener("mousedown", onOutside);
+  }, []);
+
+  const selectPr = (pr: any) => {
+    setPrId(String(pr.id));
+    setPrSearch("");
+    setPrOpen(false);
+  };
 
   const toggleItemSelection = (idx: number) => {
     if (!pendingIndices.includes(idx)) return;
@@ -130,13 +163,66 @@ export default function TenderNew({ prs, categories, preselect_pr }: any) {
                 </div>
               </div>
             ) : (
-              <div className="space-y-1.5">
+              <div className="space-y-1.5 relative" ref={prDropdownRef}>
                 <Label className="text-xs font-semibold uppercase tracking-wide text-foreground/70">Purchase Requisition <span className="text-destructive">*</span></Label>
-                <select value={prId} onChange={(e)=>setPrId(e.target.value)}
-                  className={cn("w-full h-11 rounded-xl border bg-background px-4 text-sm transition-all focus:border-primary/50 focus:ring-2 focus:ring-ring/25", errors.pr_id && "border-destructive")}>
-                  <option value="">— Select Requisition —</option>
-                  {prs.filter((p: any) => p.derived_status !== "tendered").map((p: any) => <option key={p.id} value={p.id}>{p.pr_number} · {p.title}</option>)}
-                </select>
+                <div className="relative">
+                  <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-foreground/50 pointer-events-none" />
+                  <Input
+                    value={prOpen ? prSearch : (selectedPr ? `${selectedPr.pr_number} · ${selectedPr.title}` : "")}
+                    onChange={(e) => {
+                      setPrSearch(e.target.value);
+                      setPrOpen(true);
+                      if (prId) setPrId("");
+                    }}
+                    onFocus={() => { setPrOpen(true); setPrSearch(""); }}
+                    onClick={() => { if (!prOpen) { setPrOpen(true); setPrSearch(""); } }}
+                    onKeyDown={(e) => { if (e.key === "Escape") { setPrOpen(false); setPrSearch(""); } }}
+                    placeholder="Search requisition by PR number or title..."
+                    autoComplete="off"
+                    className={cn("h-11 pl-10 pr-10", errors.pr_id && "border-destructive focus-visible:ring-destructive")}
+                  />
+                  {selectedPr && !prOpen ? (
+                    <button
+                      type="button"
+                      aria-label="Clear requisition"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => { setPrId(""); setPrSearch(""); }}
+                      className="absolute right-3.5 top-1/2 -translate-y-1/2 text-foreground/50 hover:text-foreground"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  ) : (
+                    <ChevronDown className={cn("absolute right-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-foreground/50 pointer-events-none transition-transform", prOpen && "rotate-180")} />
+                  )}
+                </div>
+                {prOpen && (
+                  <div className="absolute z-50 mt-1 w-full max-h-72 overflow-y-auto rounded-xl border bg-background shadow-lg">
+                    {filteredPrs.length === 0 ? (
+                      <div className="px-4 py-3 text-sm text-foreground/60">
+                        No requisition matches “{prSearch}”.
+                      </div>
+                    ) : (
+                      filteredPrs.map((p: any) => {
+                        const active = String(p.id) === String(prId);
+                        return (
+                          <button
+                            key={p.id}
+                            type="button"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => selectPr(p)}
+                            className={cn(
+                              "w-full text-left px-4 py-2.5 transition-colors hover:bg-muted/60",
+                              active && "bg-accent/10"
+                            )}
+                          >
+                            <div className={cn("text-sm text-foreground", active && "font-semibold")}>{p.pr_number}</div>
+                            <div className="text-xs text-foreground/65 truncate">{p.title}</div>
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                )}
                 {errors.pr_id && <p className="text-xs text-destructive">{errors.pr_id}</p>}
               </div>
             )}
