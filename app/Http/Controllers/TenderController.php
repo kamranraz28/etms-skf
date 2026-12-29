@@ -40,7 +40,6 @@ class TenderController extends Controller {
         $data = $r->validate([
             'tender_number' => 'required|string|unique:tenders,tender_number',
             'pr_id' => 'required|exists:prs,id',
-            'title' => 'required|string',
             'description' => 'nullable|string',
             'deadline' => 'required|date',
             'vat_mode' => 'required|in:inclusive,exclusive',
@@ -77,7 +76,8 @@ class TenderController extends Controller {
         $tender = Tender::create([
             'tender_number' => $data['tender_number'],
             'pr_id' => $data['pr_id'],
-            'title' => $data['title'],
+            // Tender title always comes from the selected requisition.
+            'title' => $pr->title,
             'description' => $data['description'] ?? null,
             'deadline' => $data['deadline'],
             'vat_percent' => ($data['vat_mode'] === 'exclusive') ? ($data['vat_percent'] ?? 0) : 0,

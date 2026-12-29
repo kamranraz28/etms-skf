@@ -17,7 +17,6 @@ export default function TenderNew({ prs, categories, preselect_pr }: any) {
   const sa = useSweetAlert();
   const [prId, setPrId] = useState(preselect_pr ?? "");
   const [tenderNumber, setTenderNumber] = useState(`TND-${new Date().getFullYear()}-${Math.floor(100+Math.random()*900)}`);
-  const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [deadline, setDeadline] = useState(() => { const d = new Date(); d.setDate(d.getDate()+7); return d.toISOString().slice(0,16); });
   const [vatMode, setVatMode] = useState("exclusive");
@@ -43,6 +42,8 @@ export default function TenderNew({ prs, categories, preselect_pr }: any) {
   };
 
   const selectedPr = useMemo(() => prs.find((p: any) => p.id.toString() === prId.toString()), [prId, prs]);
+  // The requisition title is the tender title; no separate title input.
+  const title = selectedPr?.title ?? "";
   const items: any[] = selectedPr?.items ?? [];
   const assignments = selectedPr?.assignments ?? [];
   const pendingIndices = useMemo(() => {
@@ -50,7 +51,6 @@ export default function TenderNew({ prs, categories, preselect_pr }: any) {
     return items.map((_: any, idx: number) => idx).filter((idx: number) => !assigned.has(idx));
   }, [items, assignments]);
 
-  useEffect(() => { if (prId && !title) { const pr = prs.find((p: any) => p.id === prId); if (pr) setTitle(pr.title); } }, [prId]);
   useEffect(() => { setItemCategoryMap({}); setSelectedItems(new Set(pendingIndices)); }, [prId, pendingIndices]);
 
   const toggleItemSelection = (idx: number) => {
@@ -91,7 +91,7 @@ export default function TenderNew({ prs, categories, preselect_pr }: any) {
     const missing: string[] = [];
     if (!tenderNumber.trim()) missing.push("tender number");
     if (!prId) missing.push("purchase requisition");
-    if (!title.trim()) missing.push("title");
+    if (!title.trim()) missing.push("requisition title");
     if (!deadline) missing.push("deadline");
     if (!hasSelection) missing.push("vendor categories for at least one item");
     if (missing.length > 0) { sa.alert("Incomplete tender", "Please provide: " + missing.join(", ") + ".", "error"); return; }
@@ -99,7 +99,7 @@ export default function TenderNew({ prs, categories, preselect_pr }: any) {
     const itemCategories = Object.entries(itemCategoryMap)
       .filter(([, cats]) => cats.size > 0)
       .map(([idx, cats]) => ({ item_index: Number(idx), category_ids: Array.from(cats).map(Number) }));
-    router.post("/app/tenders", { tender_number: tenderNumber, pr_id: prId, title, description, deadline, vat_mode: vatMode, vat_percent: vatMode === "exclusive" && vatPercent !== "" ? Number(vatPercent) : null, tax_percent: taxPercent === "" ? null : Number(taxPercent), item_categories: itemCategories }, {
+    router.post("/app/tenders", { tender_number: tenderNumber, pr_id: prId, description, deadline, vat_mode: vatMode, vat_percent: vatMode === "exclusive" && vatPercent !== "" ? Number(vatPercent) : null, tax_percent: taxPercent === "" ? null : Number(taxPercent), item_categories: itemCategories }, {
       onSuccess: () => { sa.alert("Tender created", "Tender has been created successfully.", "success"); setSaving(false); },
       onError: (e) => { setSaving(false); sa.alert("Error", Object.values(e).join(", "), "error"); },
     });
@@ -155,9 +155,10 @@ export default function TenderNew({ prs, categories, preselect_pr }: any) {
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold uppercase tracking-wide text-foreground/70">Tender Title <span className="text-destructive">*</span></Label>
-              <Input className={cn("h-11", errors.title && "border-destructive focus-visible:ring-destructive")} value={title} onChange={(e)=>setTitle(e.target.value)} placeholder="e.g. Procurement of Laptop Equipment" />
-              {errors.title && <p className="text-xs text-destructive">{errors.title}</p>}
+              <Label className="text-xs font-semibold uppercase tracking-wide text-foreground/70">Tender Title <span className="text-foreground/60 normal-case font-medium">(from requisition)</span></Label>
+              <div className={cn("min-h-11 flex items-center py-2.5 px-4 bg-muted/40 rounded-xl border border-border/50 text-sm text-foreground", !title && "text-foreground/50")}>
+                {title || "Select a requisition to use its title"}
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
