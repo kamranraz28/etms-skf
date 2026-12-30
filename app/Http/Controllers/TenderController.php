@@ -41,9 +41,11 @@ class TenderController extends Controller {
             'tender_number' => 'required|string|unique:tenders,tender_number',
             'pr_id' => 'required|exists:prs,id',
             'purchase_type' => 'required|in:8006,9006',
+            'incoterms' => 'nullable|required_if:purchase_type,9006|in:CPT,CFR,EXW,FOB,FCA',
+            'shipment_schedule' => 'nullable|required_if:purchase_type,9006|date',
             'description' => 'nullable|string',
             'deadline' => 'required|date',
-            'vat_mode' => 'required|in:inclusive,exclusive',
+            'vat_mode' => 'nullable|required_if:purchase_type,8006|in:inclusive,exclusive',
             'vat_percent' => 'nullable|numeric|min:0|max:100',
             'tax_percent' => 'nullable|numeric|min:0|max:100',
             'item_categories' => 'required|array',
@@ -74,17 +76,22 @@ class TenderController extends Controller {
             return back()->with('error', 'Please select vendor categories for at least one item');
         }
 
+        $isLocal = $data['purchase_type'] === '8006';
+
         $tender = Tender::create([
             'tender_number' => $data['tender_number'],
             'pr_id' => $data['pr_id'],
             'purchase_type' => $data['purchase_type'],
+            // Local Purchase carries VAT details; Import Purchase carries Incoterms + Shipment Schedule.
+            'incoterms' => $isLocal ? null : ($data['incoterms'] ?? null),
+            'shipment_schedule' => $isLocal ? null : ($data['shipment_schedule'] ?? null),
             // Tender title always comes from the selected requisition.
             'title' => $pr->title,
             'description' => $data['description'] ?? null,
             'deadline' => $data['deadline'],
-            'vat_percent' => ($data['vat_mode'] === 'exclusive') ? ($data['vat_percent'] ?? 0) : 0,
-            'tax_percent' => $data['tax_percent'] ?? 0,
-            'vat_inclusive' => $data['vat_mode'] === 'inclusive',
+            'vat_percent' => $isLocal && ($data['vat_mode'] ?? null) === 'exclusive' ? ($data['vat_percent'] ?? 0) : 0,
+            'tax_percent' => $isLocal ? ($data['tax_percent'] ?? 0) : 0,
+            'vat_inclusive' => $isLocal && ($data['vat_mode'] ?? null) === 'inclusive',
             'status' => 'open',
             'created_by' => $r->user()->id,
         ]);

@@ -23,6 +23,8 @@ export default function TenderNew({ prs, categories, preselect_pr }: any) {
   const [description, setDescription] = useState("");
   const [deadline, setDeadline] = useState(() => { const d = new Date(); d.setDate(d.getDate()+7); return d.toISOString().slice(0,16); });
   const [purchaseType, setPurchaseType] = useState("");
+  const [incoterms, setIncoterms] = useState("");
+  const [shipmentSchedule, setShipmentSchedule] = useState("");
   const [vatMode, setVatMode] = useState("exclusive");
   const [vatPercent, setVatPercent] = useState("");
   const [taxPercent, setTaxPercent] = useState("");
@@ -55,6 +57,15 @@ export default function TenderNew({ prs, categories, preselect_pr }: any) {
     return items.map((_: any, idx: number) => idx).filter((idx: number) => !assigned.has(idx));
   }, [items, assignments]);
 
+  // PR API DeliveryDate (item-level) prefills Shipment Schedule for import tenders.
+  const prDeliveryDate = useMemo(() => {
+    const dates = (selectedPr?.items ?? [])
+      .map((it: any) => String(it?.delivery_date ?? "").match(/^(\d{4}-\d{2}-\d{2})/)?.[1] ?? "")
+      .filter(Boolean)
+      .sort();
+    return dates[0] ?? "";
+  }, [selectedPr]);
+
   useEffect(() => { setItemCategoryMap({}); setSelectedItems(new Set(pendingIndices)); }, [prId, pendingIndices]);
 
   // Auto-select Purchase Type from the PR's PurchaseOrganization when present.
@@ -62,6 +73,11 @@ export default function TenderNew({ prs, categories, preselect_pr }: any) {
     const org = String(selectedPr?.purchase_org ?? "").trim();
     setPurchaseType(["8006", "9006"].includes(org) ? org : "");
   }, [prId]);
+
+  // Prefill Shipment Schedule from the selected PR's DeliveryDate when present.
+  useEffect(() => {
+    setShipmentSchedule(prDeliveryDate);
+  }, [prId, prDeliveryDate]);
 
   // Searchable requisition dropdown: filters in real time by PR number/title.
   const availablePrs = useMemo(
@@ -132,6 +148,10 @@ export default function TenderNew({ prs, categories, preselect_pr }: any) {
     if (!tenderNumber.trim()) missing.push("tender number");
     if (!prId) missing.push("purchase requisition");
     if (!purchaseType) missing.push("purchase type");
+    if (purchaseType === "9006") {
+      if (!incoterms) missing.push("incoterms");
+      if (!shipmentSchedule) missing.push("shipment schedule");
+    }
     if (!title.trim()) missing.push("requisition title");
     if (!deadline) missing.push("deadline");
     if (!hasSelection) missing.push("vendor categories for at least one item");
@@ -140,7 +160,21 @@ export default function TenderNew({ prs, categories, preselect_pr }: any) {
     const itemCategories = Object.entries(itemCategoryMap)
       .filter(([, cats]) => cats.size > 0)
       .map(([idx, cats]) => ({ item_index: Number(idx), category_ids: Array.from(cats).map(Number) }));
-    router.post("/app/tenders", { tender_number: tenderNumber, pr_id: prId, purchase_type: purchaseType, description, deadline, vat_mode: vatMode, vat_percent: vatMode === "exclusive" && vatPercent !== "" ? Number(vatPercent) : null, tax_percent: taxPercent === "" ? null : Number(taxPercent), item_categories: itemCategories }, {
+    const isLocal = purchaseType === "8006";
+    const isImport = purchaseType === "9006";
+    router.post("/app/tenders", {
+      tender_number: tenderNumber,
+      pr_id: prId,
+      purchase_type: purchaseType,
+      incoterms: isImport ? incoterms : null,
+      shipment_schedule: isImport ? shipmentSchedule : null,
+      description,
+      deadline,
+      vat_mode: isLocal ? vatMode : null,
+      vat_percent: isLocal && vatMode === "exclusive" && vatPercent !== "" ? Number(vatPercent) : null,
+      tax_percent: isLocal && taxPercent !== "" ? Number(taxPercent) : null,
+      item_categories: itemCategories,
+    }, {
       onSuccess: () => { sa.alert("Tender created", "Tender has been created successfully.", "success"); setSaving(false); },
       onError: (e) => { setSaving(false); sa.alert("Error", Object.values(e).join(", "), "error"); },
     });
@@ -275,28 +309,63 @@ export default function TenderNew({ prs, categories, preselect_pr }: any) {
               {errors.purchase_type && <p className="text-xs text-destructive">{errors.purchase_type}</p>}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div className="space-y-1.5">
-                <Label className="text-xs font-semibold uppercase tracking-wide text-foreground/70">VAT Mode <span className="text-destructive">*</span></Label>
-                <select value={vatMode} onChange={(e)=>setVatMode(e.target.value)}
-                  className="w-full h-11 rounded-xl border bg-background px-3 text-sm transition-all focus:border-primary/50 focus:ring-2 focus:ring-ring/20">
-                  <option value="exclusive">VAT Exclusive</option>
-                  <option value="inclusive">VAT Inclusive</option>
-                </select>
-              </div>
-              {vatMode === "exclusive" && (
+            {purchaseType === "8006" && (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold uppercase tracking-wide text-foreground/70">VAT % <span className="text-foreground/60 normal-case font-medium">(added on top)</span></Label>
-                  <Input type="number" min="0" max="100" step="0.01" inputMode="decimal" className={cn("h-11", errors.vat_percent && "border-destructive focus-visible:ring-destructive")} value={vatPercent} onChange={(e)=>setVatPercent(e.target.value)} placeholder="e.g. 15" />
-                  {errors.vat_percent && <p className="text-xs text-destructive">{errors.vat_percent}</p>}
+                  <Label className="text-xs font-semibold uppercase tracking-wide text-foreground/70">VAT Mode <span className="text-destructive">*</span></Label>
+                  <select value={vatMode} onChange={(e)=>setVatMode(e.target.value)}
+                    className={cn("w-full h-11 rounded-xl border bg-background px-3 text-sm transition-all focus:border-primary/50 focus:ring-2 focus:ring-ring/20", errors.vat_mode && "border-destructive")}>
+                    <option value="exclusive">VAT Exclusive</option>
+                    <option value="inclusive">VAT Inclusive</option>
+                  </select>
+                  {errors.vat_mode && <p className="text-xs text-destructive">{errors.vat_mode}</p>}
                 </div>
-              )}
-              <div className="space-y-1.5">
-                <Label className="text-xs font-semibold uppercase tracking-wide text-foreground/70">TAX % <span className="text-foreground/60 normal-case font-medium">(applies to all bids)</span></Label>
-                <Input type="number" min="0" max="100" step="0.01" inputMode="decimal" className={cn("h-11", errors.tax_percent && "border-destructive focus-visible:ring-destructive")} value={taxPercent} onChange={(e)=>setTaxPercent(e.target.value)} placeholder="e.g. 5" />
-                {errors.tax_percent && <p className="text-xs text-destructive">{errors.tax_percent}</p>}
+                {vatMode === "exclusive" && (
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-semibold uppercase tracking-wide text-foreground/70">VAT % <span className="text-foreground/60 normal-case font-medium">(added on top)</span></Label>
+                    <Input type="number" min="0" max="100" step="0.01" inputMode="decimal" className={cn("h-11", errors.vat_percent && "border-destructive focus-visible:ring-destructive")} value={vatPercent} onChange={(e)=>setVatPercent(e.target.value)} placeholder="e.g. 15" />
+                    {errors.vat_percent && <p className="text-xs text-destructive">{errors.vat_percent}</p>}
+                  </div>
+                )}
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-semibold uppercase tracking-wide text-foreground/70">TAX % <span className="text-foreground/60 normal-case font-medium">(applies to all bids)</span></Label>
+                  <Input type="number" min="0" max="100" step="0.01" inputMode="decimal" className={cn("h-11", errors.tax_percent && "border-destructive focus-visible:ring-destructive")} value={taxPercent} onChange={(e)=>setTaxPercent(e.target.value)} placeholder="e.g. 5" />
+                  {errors.tax_percent && <p className="text-xs text-destructive">{errors.tax_percent}</p>}
+                </div>
               </div>
-            </div>
+            )}
+
+            {purchaseType === "9006" && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-semibold uppercase tracking-wide text-foreground/70">Incoterms <span className="text-destructive">*</span></Label>
+                  <select
+                    value={incoterms}
+                    onChange={(e) => setIncoterms(e.target.value)}
+                    className={cn("w-full h-11 rounded-xl border bg-background px-3 text-sm transition-all focus:border-primary/50 focus:ring-2 focus:ring-ring/20", errors.incoterms && "border-destructive")}
+                  >
+                    <option value="">— Select Incoterms —</option>
+                    {["CPT", "CFR", "EXW", "FOB", "FCA"].map((code) => (
+                      <option key={code} value={code}>{code}</option>
+                    ))}
+                  </select>
+                  {errors.incoterms && <p className="text-xs text-destructive">{errors.incoterms}</p>}
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-semibold uppercase tracking-wide text-foreground/70">Shipment Schedule <span className="text-destructive">*</span></Label>
+                  <Input
+                    type="date"
+                    className={cn("h-11", errors.shipment_schedule && "border-destructive focus-visible:ring-destructive")}
+                    value={shipmentSchedule}
+                    onChange={(e) => setShipmentSchedule(e.target.value)}
+                  />
+                  {prDeliveryDate && shipmentSchedule === prDeliveryDate && (
+                    <p className="text-[11px] text-foreground/60">Prefilled from requisition DeliveryDate ({prDeliveryDate}).</p>
+                  )}
+                  {errors.shipment_schedule && <p className="text-xs text-destructive">{errors.shipment_schedule}</p>}
+                </div>
+              </div>
+            )}
 
             <div className="space-y-1.5">
               <Label className="text-xs font-semibold uppercase tracking-wide text-foreground/70">Description / Scope of Work</Label>
