@@ -52,7 +52,12 @@ class VendorOutboundService
         }
 
         $ok = (bool) $result['ok'];
-        $vendorCode = $ok ? $this->extractVendorCode($result['receiver']) : null;
+        // SAP returns the assigned code as BpNumber/VendorNo in the receiver
+        // reply (also mirrored under hub.response). Use it as the ERP vendor code.
+        $vendorCode = $ok
+            ? ($this->extractVendorCode($result['receiver'])
+                ?? $this->extractVendorCode($result['hub_response'] ?? null))
+            : null;
         $error = $ok ? null : $this->hubError($result);
 
         if (! $ok) {
@@ -215,7 +220,12 @@ class VendorOutboundService
             return null;
         }
 
-        $candidates = ['LIFNR', 'VendorCode', 'vendor_code', 'SupplierCode', 'supplier_code', 'Vendor', 'Code', 'code'];
+        $candidates = [
+            'BpNumber', 'BPNumber', 'bp_number',
+            'VendorNo', 'vendor_no', 'VendorNumber', 'vendor_number',
+            'LIFNR', 'VendorCode', 'vendor_code', 'SupplierCode', 'supplier_code',
+            'Vendor', 'Code', 'code',
+        ];
 
         $look = function (array $data, int $depth = 0) use (&$look, $candidates): ?string {
             foreach ($candidates as $key) {

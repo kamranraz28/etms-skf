@@ -63,6 +63,22 @@ class PrMapper
                 'plant_code' => SapPayload::string(SapPayload::get($item, ['PlantCode', 'WERKS'])),
                 'material_group' => SapPayload::string(SapPayload::get($item, ['MaterialGroup', 'MATKL'])),
                 'item_text' => SapPayload::string(SapPayload::get($item, ['ItemText', 'TDLINE'])),
+                // Final PR sync payload fields (MPN, manufacturer, account assignment).
+                'mpn_material' => SapPayload::string(SapPayload::get($item, ['MPNMaterial', 'MPNMaterialNumber'])),
+                'manufacturer' => SapPayload::string(SapPayload::get($item, ['Manufacturer', 'MFRNR'])),
+                'manufacturer_parts_no' => SapPayload::string(SapPayload::get($item, ['ManufacturerPartsNo', 'MFRPN'])),
+                'item_category' => SapPayload::string(SapPayload::get($item, ['ItemCategory', 'EPSTP'])),
+                'gl_account' => SapPayload::string(SapPayload::get($item, ['GL', 'SAKNR'])),
+                'asset' => SapPayload::string(SapPayload::get($item, ['Asset', 'ANLN1'])),
+                'order' => SapPayload::string(SapPayload::get($item, ['Order', 'AUFNR'])),
+                'gl_text' => SapPayload::string(SapPayload::get($item, ['GLText'])),
+                'wbs_text' => SapPayload::string(SapPayload::get($item, ['WBSText'])),
+                'order_text' => SapPayload::string(SapPayload::get($item, ['OrderText'])),
+                'cost_center' => SapPayload::string(SapPayload::get($item, ['CostCenter', 'KOSTL'])),
+                'wbs_element' => SapPayload::string(SapPayload::get($item, ['WBSElement', 'PS_PSP_PNR'])),
+                'cost_center_text' => SapPayload::string(SapPayload::get($item, ['CostCenterText'])),
+                'asset_description' => SapPayload::string(SapPayload::get($item, ['AssetDescription'])),
+                'account_assignment_category' => SapPayload::string(SapPayload::get($item, ['AccountAssignmentCategory', 'KNTTP'])),
                 'currency' => $currency,
             ];
         }

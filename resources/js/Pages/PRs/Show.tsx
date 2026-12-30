@@ -161,6 +161,25 @@ export default function PrShow({ pr, approvedCsList }: any) {
                             {item.delivery_date && <span>Delivery: {String(item.delivery_date).slice(0, 10)}</span>}
                           </div>
                         )}
+                        {(item.mpn_material || item.manufacturer || item.manufacturer_parts_no || item.item_category) && (
+                          <div className="text-[10px] text-foreground/60 mt-0.5 flex flex-wrap gap-x-2">
+                            {item.item_category && <span>Item Cat: {item.item_category}</span>}
+                            {item.mpn_material && <span className="font-mono">MPN: {item.mpn_material}</span>}
+                            {item.manufacturer && <span>Mfr: {item.manufacturer}</span>}
+                            {item.manufacturer_parts_no && <span>Parts No: {item.manufacturer_parts_no}</span>}
+                          </div>
+                        )}
+                        {(item.account_assignment_category || item.gl_account || item.cost_center || item.wbs_element || item.asset || item.order || item.item_text) && (
+                          <div className="text-[10px] text-foreground/55 mt-0.5 flex flex-wrap gap-x-2">
+                            {item.account_assignment_category && <span>Acct Cat: {item.account_assignment_category}</span>}
+                            {item.gl_account && <span>GL: {item.gl_account}</span>}
+                            {item.cost_center && <span>Cost Center: {item.cost_center}</span>}
+                            {item.wbs_element && <span>WBS: {item.wbs_element}</span>}
+                            {item.asset && <span>Asset: {item.asset}</span>}
+                            {item.order && <span>Order: {item.order}</span>}
+                            {item.item_text && <span className="italic">{item.item_text}</span>}
+                          </div>
+                        )}
                       </td>
                       <td className="px-5 py-4 whitespace-nowrap">
                         <span className="text-xs font-bold bg-muted/60 text-foreground px-2 py-0.5 rounded-md">
