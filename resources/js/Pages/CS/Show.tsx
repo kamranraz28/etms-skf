@@ -211,6 +211,19 @@ export default function CSShow({
     return Array.from(seen.values());
   }, [selections]);
 
+  // Vendor-wise lead time (days) from submitted bids.
+  const leadTimeByVendor = useMemo(() => {
+    const m: Record<number, number> = {};
+    const capture = (vendorId: any, lead: any) => {
+      if (vendorId == null || lead == null) return;
+      const n = Number(lead);
+      if (!Number.isNaN(n) && m[vendorId] === undefined) m[vendorId] = n;
+    };
+    (selections ?? []).forEach((s: any) => capture(s.vendor_id, s.bid?.lead_time));
+    (items ?? []).forEach((it: any) => capture(it.vendor_id, it.bid?.lead_time));
+    return m;
+  }, [selections, items]);
+
   const [draftQtys, setDraftQtys] = useState<Record<string, number>>(() => {
     const init: Record<string, number> = {};
     selections.forEach((s: any) => { init[`${s.item_index}-${s.vendor_id}`] = Number(s.qty ?? 0); });
@@ -495,7 +508,12 @@ export default function CSShow({
                     <th className="px-3 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-foreground/80 w-20">Req Qty</th>
                     <th className="px-3 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-foreground/80 w-28">Allocated</th>
                     {vendorsInCs.map((v) => (
-                      <th key={v.id} className="px-4 py-3.5 text-center text-xs font-semibold uppercase tracking-wider text-foreground/80 border-l border-border/30" colSpan={2}>{v.name}</th>
+                      <th key={v.id} className="px-4 py-3.5 text-center text-xs font-semibold uppercase tracking-wider text-foreground/80 border-l border-border/30" colSpan={2}>
+                        <div>{v.name}</div>
+                        <div className="text-[9px] font-medium normal-case tracking-normal text-foreground/60 mt-0.5">
+                          Lead time: {leadTimeByVendor[v.id] != null ? `${leadTimeByVendor[v.id]} day(s)` : "—"}
+                        </div>
+                      </th>
                     ))}
                     {cs.status === "draft" && canManage && <th className="px-3 py-3.5 text-center text-xs font-semibold uppercase tracking-wider text-foreground/80 w-24">Actions</th>}
                   </tr>
@@ -658,6 +676,11 @@ export default function CSShow({
                 )},
                 { key: "vendor_name", label: "Vendor", sortable: false, render: (r: any) => <span className="font-semibold text-foreground whitespace-nowrap">{r.vendor?.name}</span> },
                 { key: "erp_code", label: "ERP Code", sortable: false, render: (r: any) => <span className="font-mono text-xs whitespace-nowrap bg-muted/60 px-2 py-0.5 rounded-md">{r.vendor?.erp_code ?? <span className="text-warning/60 font-semibold">—</span>}</span> },
+                { key: "lead_time", label: "Lead Time", sortable: false, render: (r: any) => (
+                  <span className="text-xs font-semibold text-foreground whitespace-nowrap">
+                    {r.bid?.lead_time != null ? `${r.bid.lead_time} day(s)` : "—"}
+                  </span>
+                ) },
                 { key: "total_price", label: "Total bid value", sortable: true, className: "text-right", render: (r) => (
                   <span>
                     <span className="font-mono font-bold whitespace-nowrap text-foreground">{currencySymbol(r.bid?.currency)}{Number(r.total_price).toLocaleString()}</span>
@@ -1239,6 +1262,9 @@ export default function CSShow({
                         <th key={vendor.id} className="px-2.5 py-3 text-center text-[9px] font-bold uppercase tracking-wider text-foreground/70 min-w-[110px]">
                           <div>{vendor.name}</div>
                           {vendor.erp_code && <div className="text-[8px] font-mono font-normal normal-case text-foreground/50 mt-0.5">{vendor.erp_code}</div>}
+                          <div className="text-[8px] font-sans font-semibold normal-case tracking-normal text-foreground/60 mt-0.5">
+                            Lead time: {leadTimeByVendor[vendor.id] != null ? `${leadTimeByVendor[vendor.id]} day(s)` : "—"}
+                          </div>
                         </th>
                       ))}
                       <th className="px-2.5 py-3 text-right text-[9px] font-bold uppercase tracking-wider text-foreground/70">Appx. Price</th>

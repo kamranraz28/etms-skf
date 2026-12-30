@@ -279,6 +279,7 @@ export default function TenderShow({ tender, vendors, bids, cs, categories, audi
       ),
     },
     { key: "erp_code", label: "ERP Code", sortable: false, render: (r: any) => <span className="font-mono text-xs whitespace-nowrap bg-muted/60 px-2 py-0.5 rounded-md">{r.vendor?.erp_code ?? <span className="text-warning font-semibold">Not mapped</span>}</span> },
+    { key: "lead_time", label: "Lead Time", sortable: true, render: (r: any) => <span className="text-xs font-semibold text-foreground whitespace-nowrap">{r.lead_time != null ? `${r.lead_time} day(s)` : "—"}</span> },
     ...(!isSealed ? [
       { key: "total_price", label: "Total Bid Value", sortable: true, className: "text-right", render: (r: any) => {
         const b = bidBreakdown(r);
@@ -754,7 +755,7 @@ export default function TenderShow({ tender, vendors, bids, cs, categories, audi
               <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-foreground/70 mb-2.5">
                 <ShieldCheck className="h-3.5 w-3.5 text-accent" /> Submission Audit
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
                 <div>
                   <div className="text-[10px] text-foreground/60 font-semibold uppercase tracking-wide">Submitted By</div>
                   <div className="text-xs font-semibold text-foreground mt-0.5">{viewBidItems.submitted_by?.full_name ?? viewBidItems.vendor?.name ?? "—"}</div>
@@ -783,6 +784,10 @@ export default function TenderShow({ tender, vendors, bids, cs, categories, audi
                   {(viewBidItems.attachments ?? []).length === 0 && viewBidItems.document_path && (
                     <div className="text-[10px] text-accent font-semibold mt-0.5">Document attached</div>
                   )}
+                </div>
+                <div>
+                  <div className="text-[10px] text-foreground/60 font-semibold uppercase tracking-wide">Lead Time</div>
+                  <div className="text-xs font-semibold text-foreground mt-0.5">{viewBidItems.lead_time != null ? `${viewBidItems.lead_time} day(s)` : "—"}</div>
                 </div>
               </div>
 

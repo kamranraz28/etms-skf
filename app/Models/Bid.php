@@ -10,8 +10,8 @@ class Bid extends Model
     use HasFactory;
 
     protected $table = 'bids';
-    protected $fillable = ['tender_id', 'vendor_id', 'submitted_by', 'total_price', 'currency', 'price_includes_tax', 'item_prices', 'notes', 'document_path', 'submitted_at', 'device_ip', 'device_name'];
-    protected $casts = ['item_prices' => 'array', 'submitted_at' => 'datetime', 'total_price' => 'decimal:2', 'price_includes_tax' => 'boolean'];
+    protected $fillable = ['tender_id', 'vendor_id', 'submitted_by', 'total_price', 'currency', 'lead_time', 'price_includes_tax', 'item_prices', 'notes', 'document_path', 'submitted_at', 'device_ip', 'device_name'];
+    protected $casts = ['item_prices' => 'array', 'submitted_at' => 'datetime', 'total_price' => 'decimal:2', 'lead_time' => 'integer', 'price_includes_tax' => 'boolean'];
 
     public function tender() { return $this->belongsTo(Tender::class); }
     public function vendor() { return $this->belongsTo(Vendor::class)->withTrashed(); }

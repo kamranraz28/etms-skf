@@ -80,6 +80,7 @@
           <th style="width:10%">Qty</th>
           <th style="width:10%">Unit</th>
           <th>Awarded Vendor</th>
+          <th style="width:10%" class="text-center">Lead Time</th>
           <th style="width:12%" class="text-right">Unit Price</th>
           <th style="width:12%" class="text-right">Line Total</th>
         </tr>
@@ -103,6 +104,7 @@
                 <span style="color:#ef4444;">Not awarded</span>
               @endif
             </td>
+            <td class="text-center">{{ ($sel && $sel->bid && $sel->bid->lead_time) ? $sel->bid->lead_time . ' day(s)' : '—' }}</td>
             <td class="text-right">{{ $sel ? number_format($sel->unit_price, 2) : '—' }}</td>
             <td class="text-right">{{ $sel ? number_format($sel->qty * $sel->unit_price, 2) : '—' }}</td>
           </tr>
@@ -111,7 +113,7 @@
       </tbody>
       <tfoot>
         <tr style="font-weight:bold;background:#f3f4f6;">
-          <td colspan="6" class="text-right">Grand Total</td>
+          <td colspan="7" class="text-right">Grand Total</td>
           <td class="text-right">{{ number_format($grandTotal, 2) }}</td>
         </tr>
       </tfoot>

@@ -116,6 +116,7 @@ class BidController extends Controller {
             'item_prices.*.unit_price' => 'required|numeric|min:0',
             'item_prices.*.remarks' => 'nullable|string',
             'currency' => 'nullable|string|in:BDT,USD,EUR,GBP,INR',
+            'lead_time' => 'required|integer|min:1',
             'notes' => 'nullable|string',
             'document' => 'nullable|file|mimes:pdf|max:10240',
             'documents' => 'nullable|array|max:10',
@@ -193,6 +194,7 @@ class BidController extends Controller {
                 'submitted_by' => $r->user()->id,
                 'total_price' => $tender->grandFor($base, $inclusive),
                 'currency' => $data['currency'] ?? 'BDT',
+                'lead_time' => (int) $data['lead_time'],
                 'price_includes_tax' => $inclusive,
                 'item_prices' => $itemPrices,
                 'notes' => $data['notes'] ?? null,
@@ -236,6 +238,7 @@ class BidController extends Controller {
             'vendor_id' => $vendor->id,
             'vendor' => $vendor->name,
             'items' => count($itemPrices),
+            'lead_time' => (int) $data['lead_time'],
             'document' => (bool) $firstStored,
             'attachments' => count($storedFiles),
         ]);

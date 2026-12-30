@@ -81,6 +81,7 @@ export default function SubmitBid({ tender, vendor }: any) {
     return Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0] ?? "BDT";
   }, [allItems]);
   const [currency, setCurrency] = useState("");
+  const [leadTime, setLeadTime] = useState("");
   const bidCurrency = currency || prCurrency;
   const purchaseType = tender.purchase_type ?? "";
   const isImport = purchaseType === "9006";
@@ -111,6 +112,10 @@ export default function SubmitBid({ tender, vendor }: any) {
     const missingPrices = items.filter((it, i) => !prices[`${it.name}_${i}`] || Number(prices[`${it.name}_${i}`]) < 0);
     if (missingPrices.length > 0) { sa.alert("Prices required", "Enter a unit price (0 or more) for every item.", "error"); return; }
     if (total <= 0) { sa.alert("Empty bid", "Your total bid value must be greater than zero.", "error"); return; }
+    if (!leadTime || !Number.isInteger(Number(leadTime)) || Number(leadTime) < 1) {
+      sa.alert("Lead time required", "Enter lead time in days (1 or more).", "error");
+      return;
+    }
     const invalidFile = files.find((f) => !ATTACHMENT_EXT.test(f.name) || f.size > ATTACHMENT_MAX);
     if (invalidFile) { sa.alert("Invalid file", `"${invalidFile.name}" must be a PDF, image, Word or Excel file of 10 MB or less.`, "error"); return; }
     if (files.reduce((sum, f) => sum + f.size, 0) > ATTACHMENT_TOTAL_MAX) { sa.alert("Files too large", "The total size of all attachments must be 40 MB or less.", "error"); return; }
@@ -127,9 +132,10 @@ export default function SubmitBid({ tender, vendor }: any) {
     if (notes) fd.append("notes", notes);
     files.forEach((f, i) => fd.append(`documents[${i}]`, f));
     fd.append("currency", bidCurrency);
+    fd.append("lead_time", String(Number(leadTime)));
     sa.confirmAction(
       "Submit this bid?",
-      `Total quoted amount: ${bidCurrency} ${grand.toFixed(2)} (${amountInWords(grand, bidCurrency)}) for ${items.length} item(s). After submission your bid is sealed and cannot be changed.`,
+      `Total quoted amount: ${bidCurrency} ${grand.toFixed(2)} (${amountInWords(grand, bidCurrency)}) for ${items.length} item(s). Lead time: ${Number(leadTime)} day(s). After submission your bid is sealed and cannot be changed.`,
       "Submit bid",
     ).then((confirmed) => {
       if (!confirmed) {
@@ -238,12 +244,27 @@ export default function SubmitBid({ tender, vendor }: any) {
                   </tfoot>
                 </table>
               </div>
-                <div className="space-y-1.5">
-                  <Label>Currency</Label>
-                  <select value={bidCurrency} onChange={(e) => setCurrency(e.target.value)}
-                    className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-accent/25">
-                    {["BDT", "USD", "EUR", "GBP", "INR"].map((c) => <option key={c} value={c}>{c}{c === prCurrency ? " (PR currency)" : ""}</option>)}
-                  </select>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <Label>Currency</Label>
+                    <select value={bidCurrency} onChange={(e) => setCurrency(e.target.value)}
+                      className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-accent/25">
+                      {["BDT", "USD", "EUR", "GBP", "INR"].map((c) => <option key={c} value={c}>{c}{c === prCurrency ? " (PR currency)" : ""}</option>)}
+                    </select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Lead Time (Days) <span className="text-destructive">*</span></Label>
+                    <Input
+                      type="number"
+                      min="1"
+                      step="1"
+                      inputMode="numeric"
+                      value={leadTime}
+                      onChange={(e) => setLeadTime(e.target.value)}
+                      placeholder="e.g. 30"
+                    />
+                    <p className="text-[10px] text-foreground/60">Required. Total delivery lead time in days.</p>
+                  </div>
                 </div>
               <div className="rounded-xl border border-border/60 bg-muted/20 p-4 text-sm space-y-1.5">
                 <div className="flex justify-between text-foreground"><span>Base total</span><span className="font-mono font-semibold">{total.toFixed(2)} {bidCurrency}</span></div>

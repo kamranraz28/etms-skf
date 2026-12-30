@@ -256,8 +256,8 @@ export default function MyBidDetail({ bid, attachments = [] }: any) {
         </div>
 
         <div className="space-y-6">
-          {bid.tender?.purchase_type && (() => {
-            const isImport = bid.tender.purchase_type === "9006";
+          {(bid.tender?.purchase_type || bid.lead_time != null) && (() => {
+            const isImport = bid.tender?.purchase_type === "9006";
             const formatDate = (value: any) => {
               if (!value) return "—";
               const m = String(value).match(/^(\d{4})-(\d{2})-(\d{2})/);
@@ -268,39 +268,47 @@ export default function MyBidDetail({ bid, attachments = [] }: any) {
                 <div className="flex items-center gap-2 text-sm font-semibold text-foreground mb-1">
                   <FileText className="h-4 w-4 text-accent" /> Purchase Details
                 </div>
-                <div className="flex justify-between gap-3">
-                  <span className="text-foreground/65">Purchase Type</span>
-                  <span className="font-semibold text-right">
-                    {isImport ? "9006, Import Purchase" : "8006, Local Purchase"}
-                  </span>
-                </div>
-                {isImport ? (
+                {bid.tender?.purchase_type && (
                   <>
                     <div className="flex justify-between gap-3">
-                      <span className="text-foreground/65">Incoterms</span>
-                      <span className="font-semibold">{bid.tender.incoterms || "—"}</span>
+                      <span className="text-foreground/65">Purchase Type</span>
+                      <span className="font-semibold text-right">
+                        {isImport ? "9006, Import Purchase" : "8006, Local Purchase"}
+                      </span>
                     </div>
-                    <div className="flex justify-between gap-3">
-                      <span className="text-foreground/65">Shipment Schedule</span>
-                      <span className="font-semibold">{formatDate(bid.tender.shipment_schedule)}</span>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div className="flex justify-between gap-3">
-                      <span className="text-foreground/65">VAT Mode</span>
-                      <span className="font-semibold">{bid.tender.vat_inclusive ? "VAT Inclusive" : "VAT Exclusive"}</span>
-                    </div>
-                    <div className="flex justify-between gap-3">
-                      <span className="text-foreground/65">VAT</span>
-                      <span className="font-semibold">{Number(bid.tender.vat_percent ?? 0)}%</span>
-                    </div>
-                    <div className="flex justify-between gap-3">
-                      <span className="text-foreground/65">TAX</span>
-                      <span className="font-semibold">{Number(bid.tender.tax_percent ?? 0)}%</span>
-                    </div>
+                    {isImport ? (
+                      <>
+                        <div className="flex justify-between gap-3">
+                          <span className="text-foreground/65">Incoterms</span>
+                          <span className="font-semibold">{bid.tender.incoterms || "—"}</span>
+                        </div>
+                        <div className="flex justify-between gap-3">
+                          <span className="text-foreground/65">Shipment Schedule</span>
+                          <span className="font-semibold">{formatDate(bid.tender.shipment_schedule)}</span>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div className="flex justify-between gap-3">
+                          <span className="text-foreground/65">VAT Mode</span>
+                          <span className="font-semibold">{bid.tender.vat_inclusive ? "VAT Inclusive" : "VAT Exclusive"}</span>
+                        </div>
+                        <div className="flex justify-between gap-3">
+                          <span className="text-foreground/65">VAT</span>
+                          <span className="font-semibold">{Number(bid.tender.vat_percent ?? 0)}%</span>
+                        </div>
+                        <div className="flex justify-between gap-3">
+                          <span className="text-foreground/65">TAX</span>
+                          <span className="font-semibold">{Number(bid.tender.tax_percent ?? 0)}%</span>
+                        </div>
+                      </>
+                    )}
                   </>
                 )}
+                <div className="flex justify-between gap-3">
+                  <span className="text-foreground/65">Lead Time</span>
+                  <span className="font-semibold">{bid.lead_time != null ? `${bid.lead_time} day(s)` : "—"}</span>
+                </div>
               </div>
             );
           })()}

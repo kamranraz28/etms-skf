@@ -32,8 +32,8 @@ class CsController extends Controller {
     public function show(Cs $cs) {
         session_write_close();
         $cs->load(['tender.pr', 'workflowType', 'currentStep', 'tenderLogs.newTender', 'tenderLogs.actor', 'creator:id,full_name', 'auditLogs.actor:id,full_name']);
-        $items = $cs->items()->with('vendor:id,name,erp_code,email', 'bid:id,currency,price_includes_tax')->orderBy('rank')->get();
-        $selections = $cs->selections()->with('vendor:id,name,erp_code', 'bid:id,currency')->get();
+        $items = $cs->items()->with('vendor:id,name,erp_code,email', 'bid:id,currency,price_includes_tax,lead_time')->orderBy('rank')->get();
+        $selections = $cs->selections()->with('vendor:id,name,erp_code', 'bid:id,currency,lead_time')->get();
         $negotiations = BidPriceNegotiation::where('tender_id', $cs->tender_id)
             ->orderBy('created_at')
             ->get(['id', 'bid_id', 'vendor_id', 'item_name', 'item_index', 'old_price', 'offered_price', 'counter_price', 'status']);
@@ -449,8 +449,8 @@ class CsController extends Controller {
         }
 
         $cs->load(['tender.pr', 'approvals.workflowStep', 'approvals.actor:id,full_name', 'workflowType']);
-        $items = $cs->items()->with('vendor:id,name,erp_code,email', 'bid:id,currency,price_includes_tax')->orderBy('rank')->get();
-        $selections = $cs->selections()->with('vendor:id,name,erp_code')->where('selected', true)->get();
+        $items = $cs->items()->with('vendor:id,name,erp_code,email', 'bid:id,currency,price_includes_tax,lead_time')->orderBy('rank')->get();
+        $selections = $cs->selections()->with('vendor:id,name,erp_code', 'bid:id,currency,lead_time')->where('selected', true)->get();
         $prItems = $cs->tender->pr->items ?? [];
 
         $pdf = Pdf::loadView('pdf.cs', compact('cs', 'items', 'selections', 'prItems'));
