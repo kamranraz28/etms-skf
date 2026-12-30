@@ -98,6 +98,8 @@ Route::middleware('auth')->prefix('app')->name('app.')->group(function () {
         Route::get('/cs/{cs}/pdf', [CsController::class, 'downloadPdf'])->name('cs.pdf')->middleware('permission:cs.view');
         Route::get('/cs/{cs}/attachments/tender/{attachment}', [CsController::class, 'tenderAttachment'])->name('cs.attachments.tender')->middleware('permission:cs.view');
         Route::get('/cs/{cs}/attachments/bid/{attachment}', [CsController::class, 'bidAttachment'])->name('cs.attachments.bid')->middleware('permission:cs.view');
+        Route::post('/cs/{cs}/attachments', [CsController::class, 'storeAttachment'])->name('cs.attachments.store')->middleware('permission:cs.manage');
+        Route::delete('/cs/{cs}/attachments/tender/{attachment}', [CsController::class, 'destroyAttachment'])->name('cs.attachments.destroy')->middleware('permission:cs.manage');
 
         // Claims (staff) — index only, parameterized routes come later
         Route::get('/claims', [ClaimController::class, 'index'])->name('claims.index')->middleware('permission:claims.view');

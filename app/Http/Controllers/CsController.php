@@ -18,7 +18,10 @@ use App\Models\Vendor;
 use App\Support\AttachmentStream;
 use App\Support\CsAudit;
 use App\Support\DeviceInfo;
+use App\Support\TenderAudit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Barryvdh\DomPDF\Facade\Pdf;
 
@@ -89,6 +92,69 @@ class CsController extends Controller {
         abort_unless($bid && $bid->tender_id === $cs->tender_id, 404);
         abort_if($cs->tender?->status === 'open', 403, 'Attachments are sealed until the tender is closed.');
         return AttachmentStream::response($r, $attachment->stored_path, $attachment->original_name);
+    }
+
+    /** Upload tender documents directly from the comparison statement screen. */
+    public function storeAttachment(Request $r, Cs $cs) {
+        $data = $r->validate([
+            'files' => 'required|array|min:1|max:10',
+            'files.*' => 'file|mimes:pdf,jpg,jpeg,png,webp,doc,docx,xls,xlsx|max:10240',
+        ]);
+
+        $totalSize = collect($data['files'])->sum(fn ($f) => $f->getSize());
+        if ($totalSize > 40 * 1024 * 1024) {
+            throw ValidationException::withMessages([
+                'files' => 'The total upload size must be 40 MB or less.',
+            ]);
+        }
+
+        $tender = $cs->tender;
+        if (! $tender) {
+            return back()->with('error', 'Tender not found for this comparison statement.');
+        }
+
+        $created = 0;
+        foreach ($data['files'] as $file) {
+            $path = $file->store('tender-attachments/' . $tender->id, 'public');
+            $tender->attachments()->create([
+                'uploaded_by' => $r->user()->id,
+                'original_name' => $file->getClientOriginalName(),
+                'stored_path' => $path,
+                'mime_type' => $file->getMimeType(),
+                'file_size' => $file->getSize(),
+            ]);
+            $created++;
+        }
+
+        $names = collect($data['files'])->map(fn ($f) => $f->getClientOriginalName())->all();
+        TenderAudit::log($tender, 'attachment_added', "$created tender attachment(s) uploaded from comparison statement", $r, [
+            'count' => $created,
+            'files' => $names,
+            'cs_id' => $cs->id,
+        ]);
+        CsAudit::log($cs, 'attachment_added', "$created attachment(s) uploaded", $r, [
+            'count' => $created,
+            'files' => $names,
+        ]);
+
+        return back()->with('success', "$created attachment(s) uploaded.");
+    }
+
+    /** Remove a tender attachment uploaded from the comparison statement screen. */
+    public function destroyAttachment(Request $r, Cs $cs, TenderAttachment $attachment) {
+        abort_unless($cs->tender_id === $attachment->tender_id, 404);
+
+        $name = $attachment->original_name;
+        Storage::disk('public')->delete($attachment->stored_path);
+        $attachment->delete();
+
+        TenderAudit::log($cs->tender, 'attachment_removed', "Tender attachment removed from comparison statement: $name", $r, [
+            'name' => $name,
+            'cs_id' => $cs->id,
+        ]);
+        CsAudit::log($cs, 'attachment_removed', "Attachment removed: $name", $r, ['name' => $name]);
+
+        return back()->with('success', 'Attachment removed.');
     }
 
     public function updateRemarks(Request $r, Cs $cs) {

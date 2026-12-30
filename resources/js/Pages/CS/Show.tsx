@@ -9,8 +9,12 @@ import { cn, currencySymbol } from "@/lib/utils";
 import { PageSharedProps } from "@/lib/types";
 import { usePermissions } from "@/lib/permissions";
 import { Head, router, usePage } from "@inertiajs/react";
-import { ArrowLeft, CheckCircle2, Download, Send, Upload, XCircle, Scale, FileText, FileImage, FileSpreadsheet, Paperclip, Eye, ExternalLink, X, Search, MessageSquare, History, Table2, ArrowUpRight, ArrowDownRight, Minus, UserCheck, Workflow, RefreshCw, Wand2, Save, Monitor, ShieldCheck, HelpCircle, TriangleAlert } from "lucide-react";
-import { useMemo, useState } from "react";
+import { ArrowLeft, CheckCircle2, Download, Send, Upload, XCircle, Scale, FileText, FileImage, FileSpreadsheet, Paperclip, Eye, ExternalLink, X, Search, MessageSquare, History, Table2, ArrowUpRight, ArrowDownRight, Minus, UserCheck, Workflow, RefreshCw, Wand2, Save, Monitor, ShieldCheck, HelpCircle, TriangleAlert, Trash2 } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+
+const ATTACHMENT_EXT = /\.(pdf|jpe?g|png|webp|docx?|xlsx?)$/i;
+const ATTACHMENT_MAX = 10 * 1024 * 1024;
+const ATTACHMENT_TOTAL_MAX = 40 * 1024 * 1024;
 
 const EVENT_META: Record<string, { label: string; icon: any; color: string }> = {
   generated: { label: "Comparative Statement Generated", icon: Wand2, color: "bg-accent/20 ring-accent/30 text-accent" },
@@ -21,6 +25,8 @@ const EVENT_META: Record<string, { label: string; icon: any; color: string }> = 
   rejected: { label: "Approval Step Rejected", icon: XCircle, color: "bg-destructive/20 ring-destructive/30 text-destructive" },
   re_tendered: { label: "Re-Tender Requested", icon: RefreshCw, color: "bg-info/20 ring-info/30 text-info" },
   remarks_updated: { label: "Remarks Updated", icon: MessageSquare, color: "bg-primary/15 ring-primary/30 text-primary" },
+  attachment_added: { label: "Attachment Uploaded", icon: Paperclip, color: "bg-primary/15 ring-primary/30 text-primary" },
+  attachment_removed: { label: "Attachment Removed", icon: Trash2, color: "bg-destructive/15 ring-destructive/30 text-destructive" },
 };
 
 export default function CSShow({
@@ -45,6 +51,9 @@ export default function CSShow({
   const [previousData, setPreviousData] = useState<any>(null);
   const [previousQuery, setPreviousQuery] = useState("");
   const [bidSummaryOpen, setBidSummaryOpen] = useState(false);
+  const [attachmentFiles, setAttachmentFiles] = useState<File[]>([]);
+  const [uploadingAttachments, setUploadingAttachments] = useState(false);
+  const attachmentInputRef = useRef<HTMLInputElement>(null);
   const sa = useSweetAlert();
 
   const saveRemarks = () => {
@@ -162,7 +171,75 @@ export default function CSShow({
     setAttachmentTab("all");
     setAttachmentQuery("");
     setAttachmentPreview(null);
+    setAttachmentFiles([]);
     setAttachmentsOpen(true);
+  };
+
+  const addAttachmentFiles = (list: FileList | null) => {
+    if (!list) return;
+    const incoming = Array.from(list);
+    const invalid = incoming.find((f) => !ATTACHMENT_EXT.test(f.name) || f.size > ATTACHMENT_MAX);
+    if (invalid) {
+      sa.alert("Invalid file", `"${invalid.name}" must be a PDF, image, Word or Excel file of 10 MB or less.`, "error");
+      return;
+    }
+    const merged = [...attachmentFiles];
+    incoming.forEach((f) => {
+      if (!merged.some((m) => m.name === f.name && m.size === f.size)) merged.push(f);
+    });
+    if (merged.length > 10) {
+      sa.alert("Too many files", "You can upload at most 10 files at once.", "warning");
+      return;
+    }
+    if (merged.reduce((sum, f) => sum + f.size, 0) > ATTACHMENT_TOTAL_MAX) {
+      sa.alert("Files too large", "The total size of all attachments must be 40 MB or less.", "error");
+      return;
+    }
+    setAttachmentFiles(merged);
+  };
+
+  const uploadAttachments = () => {
+    if (attachmentFiles.length === 0) {
+      sa.alert("No files", "Choose at least one file to upload.", "warning");
+      return;
+    }
+    const invalid = attachmentFiles.find((f) => !ATTACHMENT_EXT.test(f.name) || f.size > ATTACHMENT_MAX);
+    if (invalid) {
+      sa.alert("Invalid file", `"${invalid.name}" must be a PDF, image, Word or Excel file of 10 MB or less.`, "error");
+      return;
+    }
+    if (attachmentFiles.reduce((sum, f) => sum + f.size, 0) > ATTACHMENT_TOTAL_MAX) {
+      sa.alert("Files too large", "The total size of all attachments must be 40 MB or less.", "error");
+      return;
+    }
+    const fd = new FormData();
+    attachmentFiles.forEach((f) => fd.append("files[]", f));
+    setUploadingAttachments(true);
+    router.post(`/app/cs/${cs.id}/attachments`, fd, {
+      forceFormData: true,
+      preserveScroll: true,
+      onSuccess: () => {
+        setAttachmentFiles([]);
+        setAttachmentTab("tender");
+        sa.alert("Uploaded", "Attachment(s) added to the comparison statement.", "success");
+      },
+      onError: (e) => sa.alert("Upload failed", Object.values(e).join(", "), "error"),
+      onFinish: () => setUploadingAttachments(false),
+    });
+  };
+
+  const removeAttachment = (a: any) => {
+    sa.confirmAction("Remove attachment?", `"${a.name}" will be permanently deleted.`, "Remove").then((ok) => {
+      if (!ok) return;
+      router.delete(`/app/cs/${cs.id}/attachments/tender/${a.id}`, {
+        preserveScroll: true,
+        onSuccess: () => {
+          if (attachmentPreview?.id === a.id && attachmentPreview?.source === "tender") setAttachmentPreview(null);
+          sa.alert("Removed", "Attachment deleted.", "success");
+        },
+        onError: (e) => sa.alert("Error", Object.values(e).join(", "), "error"),
+      });
+    });
   };
 
   const attachmentCounts = useMemo(() => ({
@@ -1097,6 +1174,65 @@ export default function CSShow({
                       className="h-9 w-full rounded-xl border border-border bg-background pl-9 pr-3 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-accent/25"
                     />
                   </div>
+                  {canManage && (
+                    <div className="space-y-2">
+                      <input
+                        ref={attachmentInputRef}
+                        type="file"
+                        multiple
+                        className="hidden"
+                        accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.xls,.xlsx"
+                        onChange={(e) => {
+                          addAttachmentFiles(e.target.files);
+                          e.target.value = "";
+                        }}
+                      />
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-8 text-xs gap-1.5"
+                          onClick={() => attachmentInputRef.current?.click()}
+                        >
+                          <Upload className="h-3.5 w-3.5" /> Add files
+                        </Button>
+                        {attachmentFiles.length > 0 && (
+                          <Button
+                            size="sm"
+                            className="h-8 text-xs gap-1.5"
+                            onClick={uploadAttachments}
+                            disabled={uploadingAttachments}
+                          >
+                            <Upload className="h-3.5 w-3.5" /> {uploadingAttachments ? "Uploading…" : `Upload ${attachmentFiles.length} file(s)`}
+                          </Button>
+                        )}
+                      </div>
+                      {attachmentFiles.length > 0 && (
+                        <div className="space-y-1.5">
+                          {attachmentFiles.map((f, i) => (
+                            <div key={`${f.name}-${i}`} className="flex items-center justify-between gap-2 rounded-lg border border-border/50 bg-card px-2.5 py-1.5">
+                              <div className="min-w-0 flex items-center gap-1.5">
+                                <FileText className="h-3.5 w-3.5 text-primary shrink-0" />
+                                <span className="text-[11px] font-medium text-foreground truncate">{f.name}</span>
+                                <span className="text-[10px] text-foreground/60 whitespace-nowrap">{fileSizeLabel(f.size)}</span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => setAttachmentFiles((prev) => prev.filter((_, idx) => idx !== i))}
+                                className="h-6 w-6 rounded-md flex items-center justify-center text-foreground/50 hover:text-destructive hover:bg-destructive/10 shrink-0"
+                                title="Remove file"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      <div className="text-[10px] text-foreground/55">
+                        PDF, image, Word or Excel · 10 MB each · 40 MB total · up to 10 files
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <div className="flex-1 overflow-y-auto p-3 space-y-2">
@@ -1170,6 +1306,16 @@ export default function CSShow({
                             <Download className="h-3.5 w-3.5" /> Download
                           </Button>
                         </a>
+                        {canManage && attachmentPreview.source === "tender" && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-8 text-xs gap-1.5 text-destructive hover:text-destructive"
+                            onClick={() => removeAttachment(attachmentPreview)}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" /> Delete
+                          </Button>
+                        )}
                       </div>
                     </div>
                     <div className="flex-1 min-h-0 overflow-auto p-4">
