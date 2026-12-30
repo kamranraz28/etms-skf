@@ -7,6 +7,12 @@ import { DataTable, Column } from "@/components/ui/DataTable";
 import { ChevronRight, Calendar, AlertCircle } from "lucide-react";
 
 export default function MyTenders({ rows }: any) {
+  const formatDate = (value: any) => {
+    if (!value) return "—";
+    const m = String(value).match(/^(\d{4})-(\d{2})-(\d{2})/);
+    return m ? `${m[3]}/${m[2]}/${m[1]}` : String(value);
+  };
+
   const columns: Column[] = [
     {
       key: "tender_number",
@@ -15,6 +21,34 @@ export default function MyTenders({ rows }: any) {
       render: (r) => <span className="font-mono text-xs font-semibold bg-muted/60 px-2 py-0.5 rounded-md whitespace-nowrap">{r.tender_number}</span>
     },
     { key: "title", label: "Title", sortable: true, render: (r) => <span className="font-semibold text-sm text-foreground min-w-0 max-w-[240px] truncate block">{r.title}</span> },
+    {
+      key: "purchase_type",
+      label: "Purchase Type",
+      sortable: false,
+      render: (r: any) => {
+        if (r.purchase_type === "9006") {
+          return (
+            <div className="text-xs whitespace-nowrap">
+              <div className="font-semibold text-foreground">9006 · Import Purchase</div>
+              <div className="text-[10px] text-foreground/65">
+                Incoterms: {r.incoterms || "—"} · Shipment: {formatDate(r.shipment_schedule)}
+              </div>
+            </div>
+          );
+        }
+        if (r.purchase_type === "8006") {
+          return (
+            <div className="text-xs whitespace-nowrap">
+              <div className="font-semibold text-foreground">8006 · Local Purchase</div>
+              <div className="text-[10px] text-foreground/65">
+                {r.vat_inclusive ? "VAT Inclusive" : "VAT Exclusive"} · VAT {Number(r.vat_percent ?? 0)}% · TAX {Number(r.tax_percent ?? 0)}%
+              </div>
+            </div>
+          );
+        }
+        return <span className="text-xs text-foreground/50">—</span>;
+      },
+    },
     {
       key: "deadline",
       label: "Bid Deadline",

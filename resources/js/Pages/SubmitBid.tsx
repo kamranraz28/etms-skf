@@ -82,13 +82,21 @@ export default function SubmitBid({ tender, vendor }: any) {
   }, [allItems]);
   const [currency, setCurrency] = useState("");
   const bidCurrency = currency || prCurrency;
-  // VAT mode is tender-wise: every vendor quotes on the same basis
-  const inclusive = !!tender.vat_inclusive;
-  const vatRate = Number(tender.vat_percent ?? 0);
-  const taxRate = Number(tender.tax_percent ?? 0);
+  const purchaseType = tender.purchase_type ?? "";
+  const isImport = purchaseType === "9006";
+  // VAT mode is tender-wise: every vendor quotes on the same basis.
+  // Import purchases carry Incoterms + Shipment Schedule instead of VAT.
+  const inclusive = isImport ? false : !!tender.vat_inclusive;
+  const vatRate = isImport ? 0 : Number(tender.vat_percent ?? 0);
+  const taxRate = isImport ? 0 : Number(tender.tax_percent ?? 0);
   const vatAmt = total * vatRate / 100;
   const taxAmt = total * taxRate / 100;
   const grand = inclusive ? total : total + vatAmt + taxAmt;
+  const formatDate = (value: any) => {
+    if (!value) return "—";
+    const m = String(value).match(/^(\d{4})-(\d{2})-(\d{2})/);
+    return m ? `${m[3]}/${m[2]}/${m[1]}` : String(value);
+  };
 
   if (!vendor)
     return (
@@ -149,14 +157,38 @@ export default function SubmitBid({ tender, vendor }: any) {
       />
       <div className="grid lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 panel p-6 space-y-5">
+          {purchaseType && (
+            <div className="rounded-xl border border-border/60 bg-muted/20 p-4 text-xs space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-semibold uppercase tracking-wide text-foreground/70">Purchase Type</span>
+                <span className="font-bold text-foreground">
+                  {isImport ? "9006, Import Purchase" : purchaseType === "8006" ? "8006, Local Purchase" : purchaseType}
+                </span>
+              </div>
+              {isImport ? (
+                <div className="flex flex-wrap gap-x-6 gap-y-1 text-foreground">
+                  <span>Incoterms: <span className="font-semibold">{tender.incoterms || "—"}</span></span>
+                  <span>Shipment Schedule: <span className="font-semibold">{formatDate(tender.shipment_schedule)}</span></span>
+                </div>
+              ) : (
+                <div className="flex flex-wrap gap-x-6 gap-y-1 text-foreground">
+                  <span>VAT Mode: <span className="font-semibold">{tender.vat_inclusive ? "VAT Inclusive" : "VAT Exclusive"}</span></span>
+                  <span>VAT: <span className="font-semibold">{Number(tender.vat_percent ?? 0)}%</span></span>
+                  <span>TAX: <span className="font-semibold">{Number(tender.tax_percent ?? 0)}%</span></span>
+                </div>
+              )}
+            </div>
+          )}
           <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
             <Gavel className="h-4.5 w-4.5 text-accent" /> Item-wise pricing
           </div>
-          <div className="rounded-xl border-2 border-warning/40 bg-warning/10 p-4 text-sm font-bold text-foreground">
-            {inclusive
-              ? `Quote your unit prices INCLUDING VAT${vatRate > 0 ? ` (${vatRate}%)` : ""}. Do not add VAT on top — your quoted price is the final price.`
-              : `Quote your unit prices EXCLUSIVE of VAT${vatRate > 0 ? ` (${vatRate}% VAT will be added on top of your total)` : ""}. Do not include VAT in your unit prices.`}
-          </div>
+          {!isImport && (
+            <div className="rounded-xl border-2 border-warning/40 bg-warning/10 p-4 text-sm font-bold text-foreground">
+              {inclusive
+                ? `Quote your unit prices INCLUDING VAT${vatRate > 0 ? ` (${vatRate}%)` : ""}. Do not add VAT on top — your quoted price is the final price.`
+                : `Quote your unit prices EXCLUSIVE of VAT${vatRate > 0 ? ` (${vatRate}% VAT will be added on top of your total)` : ""}. Do not include VAT in your unit prices.`}
+            </div>
+          )}
           {items.length === 0 && (
             <div className="text-sm text-foreground py-4 bg-muted/20 rounded-lg p-4 border border-border/40">
               Your vendor category has not been invited for any items in this tender.
@@ -215,8 +247,12 @@ export default function SubmitBid({ tender, vendor }: any) {
                 </div>
               <div className="rounded-xl border border-border/60 bg-muted/20 p-4 text-sm space-y-1.5">
                 <div className="flex justify-between text-foreground"><span>Base total</span><span className="font-mono font-semibold">{total.toFixed(2)} {bidCurrency}</span></div>
-                <div className="flex justify-between text-foreground"><span>VAT ({vatRate}%){inclusive ? " included" : ""}</span><span className="font-mono font-semibold">{vatAmt.toFixed(2)} {bidCurrency}</span></div>
-                <div className="flex justify-between text-foreground"><span>TAX ({taxRate}%){inclusive ? " included" : ""}</span><span className="font-mono font-semibold">{taxAmt.toFixed(2)} {bidCurrency}</span></div>
+                {!isImport && (
+                  <>
+                    <div className="flex justify-between text-foreground"><span>VAT ({vatRate}%){inclusive ? " included" : ""}</span><span className="font-mono font-semibold">{vatAmt.toFixed(2)} {bidCurrency}</span></div>
+                    <div className="flex justify-between text-foreground"><span>TAX ({taxRate}%){inclusive ? " included" : ""}</span><span className="font-mono font-semibold">{taxAmt.toFixed(2)} {bidCurrency}</span></div>
+                  </>
+                )}
                 <div className="flex justify-between text-foreground font-bold text-base pt-1.5 border-t border-border/40"><span>Grand total</span><span className="font-mono">{grand.toFixed(2)} {bidCurrency}</span></div>
                 <div className="text-[11px] text-foreground/70 italic leading-relaxed pt-1">
                   In words: {amountInWords(grand, bidCurrency)}

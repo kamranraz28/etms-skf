@@ -19,7 +19,7 @@ class BidController extends Controller {
         $vendor = Vendor::where('user_id', $r->user()->id)->first();
         if (! $vendor) return Inertia::render('MyTenders', ['rows' => [], 'vendor' => null]);
         $tenders = Tender::whereIn('id', \App\Models\TenderVendor::where('vendor_id', $vendor->id)->pluck('tender_id'))
-            ->get(['id','tender_number','title','deadline','status']);
+            ->get(['id','tender_number','title','deadline','status','purchase_type','incoterms','shipment_schedule','vat_percent','tax_percent','vat_inclusive']);
         $bidTenderIds = Bid::where('vendor_id', $vendor->id)
             ->whereIn('tender_id', $tenders->pluck('id'))->pluck('tender_id')->all();
         $rows = $tenders->map(fn($t) => array_merge($t->toArray(), [
