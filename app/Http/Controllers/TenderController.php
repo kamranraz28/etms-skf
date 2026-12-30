@@ -30,7 +30,7 @@ class TenderController extends Controller {
 
     public function create(Request $r) {
         return Inertia::render('Tenders/New', [
-            'prs' => Pr::with('assignments')->orderByDesc('created_at')->get(['id','pr_number','title','status','items']),
+            'prs' => Pr::with('assignments')->orderByDesc('created_at')->get(['id','pr_number','title','status','items','purchase_org']),
             'categories' => VendorCategory::orderBy('name')->get(['id','name']),
             'preselect_pr' => $r->query('pr'),
         ]);
@@ -40,6 +40,7 @@ class TenderController extends Controller {
         $data = $r->validate([
             'tender_number' => 'required|string|unique:tenders,tender_number',
             'pr_id' => 'required|exists:prs,id',
+            'purchase_type' => 'required|in:8006,9006',
             'description' => 'nullable|string',
             'deadline' => 'required|date',
             'vat_mode' => 'required|in:inclusive,exclusive',
@@ -76,6 +77,7 @@ class TenderController extends Controller {
         $tender = Tender::create([
             'tender_number' => $data['tender_number'],
             'pr_id' => $data['pr_id'],
+            'purchase_type' => $data['purchase_type'],
             // Tender title always comes from the selected requisition.
             'title' => $pr->title,
             'description' => $data['description'] ?? null,

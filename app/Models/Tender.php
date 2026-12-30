@@ -10,7 +10,7 @@ class Tender extends Model
     use HasFactory;
 
     protected $table = 'tenders';
-    protected $fillable = ['tender_number', 'pr_id', 'title', 'description', 'deadline', 'status', 'created_by', 'vat_percent', 'tax_percent', 'vat_inclusive'];
+    protected $fillable = ['tender_number', 'pr_id', 'purchase_type', 'title', 'description', 'deadline', 'status', 'created_by', 'vat_percent', 'tax_percent', 'vat_inclusive'];
     protected $casts = ['deadline' => 'datetime', 'vat_percent' => 'decimal:2', 'tax_percent' => 'decimal:2', 'vat_inclusive' => 'boolean'];
 
     public function pr() { return $this->belongsTo(Pr::class); }

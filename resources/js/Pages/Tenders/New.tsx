@@ -22,6 +22,7 @@ export default function TenderNew({ prs, categories, preselect_pr }: any) {
   const [tenderNumber, setTenderNumber] = useState(`TND-${new Date().getFullYear()}-${Math.floor(100+Math.random()*900)}`);
   const [description, setDescription] = useState("");
   const [deadline, setDeadline] = useState(() => { const d = new Date(); d.setDate(d.getDate()+7); return d.toISOString().slice(0,16); });
+  const [purchaseType, setPurchaseType] = useState("");
   const [vatMode, setVatMode] = useState("exclusive");
   const [vatPercent, setVatPercent] = useState("");
   const [taxPercent, setTaxPercent] = useState("");
@@ -55,6 +56,12 @@ export default function TenderNew({ prs, categories, preselect_pr }: any) {
   }, [items, assignments]);
 
   useEffect(() => { setItemCategoryMap({}); setSelectedItems(new Set(pendingIndices)); }, [prId, pendingIndices]);
+
+  // Auto-select Purchase Type from the PR's PurchaseOrganization when present.
+  useEffect(() => {
+    const org = String(selectedPr?.purchase_org ?? "").trim();
+    setPurchaseType(["8006", "9006"].includes(org) ? org : "");
+  }, [prId]);
 
   // Searchable requisition dropdown: filters in real time by PR number/title.
   const availablePrs = useMemo(
@@ -124,6 +131,7 @@ export default function TenderNew({ prs, categories, preselect_pr }: any) {
     const missing: string[] = [];
     if (!tenderNumber.trim()) missing.push("tender number");
     if (!prId) missing.push("purchase requisition");
+    if (!purchaseType) missing.push("purchase type");
     if (!title.trim()) missing.push("requisition title");
     if (!deadline) missing.push("deadline");
     if (!hasSelection) missing.push("vendor categories for at least one item");
@@ -132,7 +140,7 @@ export default function TenderNew({ prs, categories, preselect_pr }: any) {
     const itemCategories = Object.entries(itemCategoryMap)
       .filter(([, cats]) => cats.size > 0)
       .map(([idx, cats]) => ({ item_index: Number(idx), category_ids: Array.from(cats).map(Number) }));
-    router.post("/app/tenders", { tender_number: tenderNumber, pr_id: prId, description, deadline, vat_mode: vatMode, vat_percent: vatMode === "exclusive" && vatPercent !== "" ? Number(vatPercent) : null, tax_percent: taxPercent === "" ? null : Number(taxPercent), item_categories: itemCategories }, {
+    router.post("/app/tenders", { tender_number: tenderNumber, pr_id: prId, purchase_type: purchaseType, description, deadline, vat_mode: vatMode, vat_percent: vatMode === "exclusive" && vatPercent !== "" ? Number(vatPercent) : null, tax_percent: taxPercent === "" ? null : Number(taxPercent), item_categories: itemCategories }, {
       onSuccess: () => { sa.alert("Tender created", "Tender has been created successfully.", "success"); setSaving(false); },
       onError: (e) => { setSaving(false); sa.alert("Error", Object.values(e).join(", "), "error"); },
     });
@@ -245,6 +253,26 @@ export default function TenderNew({ prs, categories, preselect_pr }: any) {
               <div className={cn("min-h-11 flex items-center py-2.5 px-4 bg-muted/40 rounded-xl border border-border/50 text-sm text-foreground", !title && "text-foreground/50")}>
                 {title || "Select a requisition to use its title"}
               </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold uppercase tracking-wide text-foreground/70">Purchase Type <span className="text-destructive">*</span></Label>
+              <select
+                value={purchaseType}
+                onChange={(e) => setPurchaseType(e.target.value)}
+                className={cn(
+                  "w-full h-11 rounded-xl border bg-background px-3 text-sm transition-all focus:border-primary/50 focus:ring-2 focus:ring-ring/20",
+                  errors.purchase_type && "border-destructive"
+                )}
+              >
+                <option value="">— Select Purchase Type —</option>
+                <option value="8006">8006, Local Purchase</option>
+                <option value="9006">9006, Import Purchase</option>
+              </select>
+              {selectedPr?.purchase_org && ["8006", "9006"].includes(String(selectedPr.purchase_org)) && purchaseType === String(selectedPr.purchase_org) && (
+                <p className="text-[11px] text-foreground/60">Auto-selected from requisition Purchase Organization ({selectedPr.purchase_org}).</p>
+              )}
+              {errors.purchase_type && <p className="text-xs text-destructive">{errors.purchase_type}</p>}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
